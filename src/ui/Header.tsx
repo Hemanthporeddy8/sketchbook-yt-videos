@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Circle, Clapperboard, Download, Image as ImageIcon, Pause, Play, RotateCcw, Undo2, Box, Pencil } from "lucide-react";
+import { Circle, Clapperboard, Download, Image as ImageIcon, Pause, Play, RotateCcw, Undo2, Box, Pencil, Tv } from "lucide-react";
 import { useStore } from "../store";
 import { usePlayback } from "../playback";
 import { recordVideo, saveThumbnail } from "../lib/exporter";
@@ -9,6 +9,7 @@ import { useStudio2d } from "../twod/store2d";
 import { exportStage2D } from "../twod/recorder2d";
 import { cn } from "../utils/cn";
 import type { Aspect } from "../lib/types";
+import { SecondScreenModal } from "../sync/SecondScreenModal";
 
 const ASPECTS: { id: Aspect; label: string; hint: string }[] = [
   { id: "16:9", label: "16:9", hint: "YouTube landscape" },
@@ -70,6 +71,7 @@ export function Header() {
   const reset2d = useStudio2d((s) => s.reset);
 
   const [error, setError] = useState<string | null>(null);
+  const [secondScreenOpen, setSecondScreenOpen] = useState(false);
 
   const isFilm = mode === "film";
   const isSb = mode === "sandbox";
@@ -271,6 +273,14 @@ export function Header() {
 
         {isFilm && (
           <>
+            <button
+              onClick={() => setSecondScreenOpen(true)}
+              title="Wireless Second Screen & Smart Room Code"
+              className="flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 shadow-sm transition"
+            >
+              <Tv className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Second Screen</span>
+            </button>
             <button onClick={undo} disabled={!hasHistory} title="Undo (Ctrl+Z)" className="rounded-md p-2 text-slate-400 hover:bg-white/10 hover:text-slate-100 disabled:opacity-30">
               <Undo2 className="h-4 w-4" />
             </button>
@@ -362,6 +372,7 @@ export function Header() {
           </>
         )}
       </div>
+      {secondScreenOpen && <SecondScreenModal onClose={() => setSecondScreenOpen(false)} />}
     </header>
   );
 }

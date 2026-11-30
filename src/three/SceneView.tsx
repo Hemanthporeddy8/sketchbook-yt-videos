@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { useStore, sceneEnd } from "../store";
 import { usePlayback } from "../playback";
 import { worldById, WorldEnvironment, type WorldDef } from "./Worlds";
@@ -12,6 +13,7 @@ import { CaptionLayer } from "./CaptionLayer";
 import { speakBrowser, stopSpeaking } from "../twod/speech2d";
 import { convertImageTo3D } from "./imageTo3D";
 import type { Shape } from "../lib/types";
+import { roomSync } from "../sync/roomSync";
 
 let activeOrbitControls: any = null;
 
@@ -64,6 +66,7 @@ function CameraRig() {
       } else if (camera && typeof camera.lookAt === "function") {
         camera.lookAt(target[0], target[1], target[2]);
       }
+      roomSync.broadcastFullState();
     } catch (err) {
       console.warn("CameraRig update error:", err);
     }
@@ -82,6 +85,7 @@ function PlaybackDriver() {
         stopSpeaking();
         spoken3DClips.clear();
       }
+      roomSync.broadcastPlayback(p.time, false);
       return;
     }
     const st = useStore.getState();
@@ -95,6 +99,7 @@ function PlaybackDriver() {
       } else {
         t = end;
         usePlayback.setState({ playing: false, time: t });
+        roomSync.broadcastPlayback(t, false);
         return;
       }
     }
@@ -117,6 +122,7 @@ function PlaybackDriver() {
     }
 
     usePlayback.setState({ time: t });
+    roomSync.broadcastPlayback(t, true);
   });
   return null;
 }
@@ -443,6 +449,15 @@ function FilmShadingStrip() {
         <span>🎬</span>
         <span>Macro Glide</span>
       </button>
+
+      <button
+        onClick={onToggleFullscreen}
+        title={isFullscreen ? "Exit Fullscreen (Esc or F)" : "Fullscreen Theater View (F)"}
+        className="flex items-center gap-1 rounded bg-black/60 border border-white/10 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition"
+      >
+        {isFullscreen ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+        <span>{isFullscreen ? "Exit" : "Full Screen"}</span>
+      </button>
     </div>
   );
 }
@@ -451,6 +466,36 @@ export function SceneView() {
   const aspect = useStore((s) => s.aspect);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFs = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFs);
+    return () => document.removeEventListener("fullscreenchange", onFs);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+    } else {
+      void wrapRef.current?.requestFullscreen?.();
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (document.activeElement?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea") return;
+      if (e.key === "f" || e.key === "F") {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          toggleFullscreen();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -464,11 +509,23 @@ export function SceneView() {
   }, []);
 
   const ratio = aspect === "16:9" ? 16 / 9 : aspect === "9:16" ? 9 / 16 : 1;
-  const { w, h } = fitAspect(box.w - 24, box.h - 24, ratio);
+  const availW = isFullscreen ? box.w : box.w - 24;
+  const availH = isFullscreen ? box.h : box.h - 24;
+  const { w, h } = fitAspect(availW, availH, ratio);
 
   return (
-    <div ref={wrapRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#06070b]">
-      <div className="relative overflow-hidden rounded-md shadow-2xl ring-1 ring-white/10" style={{ width: w || "100%", height: h || "100%" }}>
+    <div
+      ref={wrapRef}
+      className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden transition-colors ${
+        isFullscreen ? "bg-black p-0" : "bg-[#06070b]"
+      }`}
+    >
+      <div
+        className={`relative overflow-hidden shadow-2xl transition-all ${
+          isFullscreen ? "rounded-none" : "rounded-md ring-1 ring-white/10"
+        }`}
+        style={{ width: w || "100%", height: h || "100%" }}
+      >
         {w > 0 && (
           <Canvas
             shadows
@@ -486,12 +543,16 @@ export function SceneView() {
           <span className="rounded bg-black/60 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-slate-200">{aspect}</span>
           <span className="rounded bg-cyan-500/80 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-black">FILM</span>
         </div>
-        <div className="pointer-events-none absolute bottom-2 left-2 hidden items-center gap-2 rounded bg-black/75 px-2.5 py-1 text-[10.5px] font-medium text-slate-300 backdrop-blur-md border border-white/10 sm:flex shadow-lg">
-          <span className="text-cyan-400 font-bold">🕹️ WASD / Arrows:</span> Walk selected character
-          <span className="text-slate-600">|</span>
-          <span className="text-amber-400 font-bold">G / R / S:</span> Move / Rotate / Scale
-        </div>
-        <FilmShadingStrip />
+        {!isFullscreen && (
+          <div className="pointer-events-none absolute bottom-2 left-2 hidden items-center gap-2 rounded bg-black/75 px-2.5 py-1 text-[10.5px] font-medium text-slate-300 backdrop-blur-md border border-white/10 sm:flex shadow-lg">
+            <span className="text-cyan-400 font-bold">🕹️ WASD / Arrows:</span> Walk selected character
+            <span className="text-slate-600">|</span>
+            <span className="text-amber-400 font-bold">G / R / S:</span> Move / Rotate / Scale
+            <span className="text-slate-600">|</span>
+            <span className="text-slate-400 font-bold">F:</span> Fullscreen
+          </div>
+        )}
+        <FilmShadingStrip isFullscreen={isFullscreen} onToggleFullscreen={toggleFullscreen} />
       </div>
     </div>
 

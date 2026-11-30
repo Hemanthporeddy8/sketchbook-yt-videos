@@ -12,7 +12,7 @@ import { fitAspect } from "../three/SceneView";
 import type { Obj2D } from "./types2d";
 import { liveMocap2D } from "./mocap2d";
 import { voiceEngine } from "./voiceEngine";
-import { isSpeaking, speakBrowser, stopSpeaking } from "./speech2d";
+import { stopSpeaking } from "./speech2d";
 
 type Drag = { kind: "actor" | "object"; id: string; dx: number; dy: number };
 
@@ -218,7 +218,6 @@ export function Stage2D() {
     let last = performance.now();
     let uiAcc = 0;
     let wasPlaying = false;
-    const spokenClips = new Set<string>();
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -229,7 +228,6 @@ export function Stage2D() {
         const dur = projectDuration(st.clips, st.audioClips, st.cameraClips);
         if (clock2d.t >= dur) {
           stopSpeaking();
-          spokenClips.clear();
           if (st.loop) clock2d.t = 0;
           else {
             clock2d.t = dur;
@@ -239,7 +237,6 @@ export function Stage2D() {
       } else {
         if (wasPlaying) {
           stopSpeaking();
-          spokenClips.clear();
           wasPlaying = false;
         }
         clock2d.t = st.t;
@@ -316,28 +313,15 @@ export function Stage2D() {
           }
         }
 
-        // 3. Live Speech Synthesis for Speech Bubbles (Option A)
+        // 3. Speech Bubbles visual display (Voice audio is managed via the Dubbing tab)
         if (!activeClip && st.playing) {
           const speechActionClip = st.clips.find(
             (c) => c.actorId === a.id && clock2d.t >= c.start && clock2d.t < c.start + c.duration && c.say && c.say.trim()
           );
           if (speechActionClip && speechActionClip.say) {
-            if (!spokenClips.has(speechActionClip.id)) {
-              spokenClips.add(speechActionClip.id);
-              speakBrowser(speechActionClip.say, {
-                preset: a.voicePreset,
-                pitch: a.voicePitch,
-                rate: a.voiceRate,
-                lang: a.voiceLang,
-                voiceURI: a.voiceURI,
-                expression: speechActionClip.expression,
-              });
-            }
-            if (isSpeaking()) {
-              const flap = 0.35 + Math.sin(clock2d.t * 22) * 0.3;
-              frame.face.jaw = Math.max(frame.face.jaw ?? 0, flap);
-              frame.face.talk = true;
-            }
+            const flap = 0.25 + Math.sin(clock2d.t * 18) * 0.2;
+            frame.face.jaw = Math.max(frame.face.jaw ?? 0, flap);
+            frame.face.talk = true;
           }
         }
 

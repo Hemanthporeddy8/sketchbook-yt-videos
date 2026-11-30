@@ -75,9 +75,9 @@ function starter() {
   ];
   const clips: Clip2D[] = [
     makeClip({ actorId: a1, start: 0.5, duration: 3, kind: "walk", toX: 620, gesture: "none" }),
-    makeClip({ actorId: a1, start: 4, duration: 2.5, kind: "act", stance: "stand", gesture: "wave", expression: "happy", say: "Hi, I'm Ava!" }),
+    makeClip({ actorId: a1, start: 4, duration: 2.5, kind: "act", stance: "stand", gesture: "wave", expression: "happy", say: "" }),
     makeClip({ actorId: a2, start: 0.5, duration: 3, kind: "act", stance: "stand", gesture: "nod", expression: "smirk" }),
-    makeClip({ actorId: a2, start: 4.5, duration: 3, kind: "walk", toX: 1000, say: "Let's go!" }),
+    makeClip({ actorId: a2, start: 4.5, duration: 3, kind: "walk", toX: 1000, say: "" }),
   ];
   const objects: Obj2D[] = [
     { id: uid(), name: "Tree", family: 0, palette: 0, variant: 1, x: 1120, y: groundOf("16:9"), scale: 1.2, rotation: 0, flip: false },

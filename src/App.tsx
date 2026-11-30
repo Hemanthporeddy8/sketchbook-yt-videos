@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "./ui/Header";
 import { LeftPanel } from "./ui/LeftPanel";
 import { RightPanel } from "./ui/RightPanel";
@@ -11,14 +11,36 @@ import { SandboxLeft } from "./sandbox/SandboxLeft";
 import { SandboxRight } from "./sandbox/SandboxRight";
 import { MenuBar, StatusBar, ToolStrip } from "./sandbox/Chrome";
 import { Studio2D } from "./twod/Studio2D";
+import { DisplayScreen } from "./ui/DisplayScreen";
+import { roomSync } from "./sync/roomSync";
 
 export default function App() {
   const mode = useStore((s) => s.mode);
-  useFilmShortcuts(mode === "film");
+  const [isDisplayMode, setIsDisplayMode] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const p = new URLSearchParams(window.location.search);
+      return p.get("role") === "display" || p.get("display") === "monitor";
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const unsub = roomSync.subscribe((st) => {
+      setIsDisplayMode(st.role === "display");
+    });
+    return unsub;
+  }, []);
+
+  useFilmShortcuts(mode === "film" && !isDisplayMode);
+
+  if (isDisplayMode) {
+    return <DisplayScreen onExit={() => setIsDisplayMode(false)} />;
+  }
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#07080c] text-slate-200">
       <Header />
+
       {mode === "2d" ? (
         <Studio2D />
       ) : mode === "film" ? (
