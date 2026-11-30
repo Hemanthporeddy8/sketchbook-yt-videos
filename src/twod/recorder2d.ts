@@ -1,15 +1,20 @@
 import { clock2d, dimsOf, projectDuration } from "./anim2d";
 import { useStudio2d } from "./store2d";
+import type { Aspect2D, AudioClip2D, CameraClip2D, Clip2D } from "./types2d";
 
 /*
- * Exports the 2D stage as a WebM video with synchronized audio.
- * Each frame is the live SVG serialised to an image and drawn to a canvas,
- * while character voice/dub takes are decoded and mixed via Web Audio API.
+ * Exports a 2D SVG stage as a WebM video with synchronized audio.
+ * Shared by both Normal 2D Studio and AutoDraft 2D Studio.
  */
 
 let stageSvg: SVGSVGElement | null = null;
 export const setStageSvg = (s: SVGSVGElement | null) => {
   stageSvg = s;
+};
+
+let autoDraftSvg: SVGSVGElement | null = null;
+export const setAutoDraftSvg = (s: SVGSVGElement | null) => {
+  autoDraftSvg = s;
 };
 
 const slug = (s: string) =>
@@ -19,15 +24,30 @@ const slug = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "") || "2d-animation";
 
-export function exportStage2D(name: string): string | null {
-  const svg = stageSvg;
+export interface ExportSvgAdapter {
+  svg: SVGSVGElement | null;
+  aspect: Aspect2D;
+  clips: Clip2D[];
+  audioClips: AudioClip2D[];
+  cameraClips: CameraClip2D[];
+  loop: boolean;
+  rec: "idle" | "recording" | "done";
+  setLoop: (v: boolean) => void;
+  setT: (t: number) => void;
+  setRec: (s: "idle" | "recording" | "done", label: string) => void;
+  setPlaying: (v: boolean) => void;
+  getRec: () => "idle" | "recording" | "done";
+  onClockReset?: () => void;
+}
+
+export function exportSvgTimeline(name: string, suffix: string, adapter: ExportSvgAdapter): string | null {
+  const svg = adapter.svg;
   if (!svg) return "The stage is not ready yet.";
   if (typeof MediaRecorder === "undefined") return "Video export needs Chrome or Edge.";
-  const st = useStudio2d.getState();
-  if (st.rec === "recording") return "Already recording.";
+  if (adapter.rec === "recording") return "Already recording.";
 
-  const [W, H] = dimsOf(st.aspect);
-  const dur = projectDuration(st.clips, st.audioClips, st.cameraClips);
+  const [W, H] = dimsOf(adapter.aspect);
+  const dur = projectDuration(adapter.clips, adapter.audioClips, adapter.cameraClips);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -44,9 +64,9 @@ export function exportStage2D(name: string): string | null {
   ];
   const mime = types.find((t) => MediaRecorder.isTypeSupported(t));
 
-  st.setRec("recording", "Preparing export…");
+  adapter.setRec("recording", "Preparing export…");
 
-  const clipsWithAudio = st.audioClips || [];
+  const clipsWithAudio = adapter.audioClips || [];
 
   const startRecording = async () => {
     let audioCtx: AudioContext | null = null;
@@ -59,7 +79,6 @@ export function exportStage2D(name: string): string | null {
         audioDest = audioCtx.createMediaStreamDestination();
         audioDest.stream.getAudioTracks().forEach((track) => stream.addTrack(track));
 
-        // Preload & decode all audio buffers
         for (const clip of clipsWithAudio) {
           try {
             const resp = await fetch(clip.audioUrl);
@@ -71,7 +90,6 @@ export function exportStage2D(name: string): string | null {
             gain.gain.value = Math.max(0, Math.min(1, clip.volume ?? 1));
             source.connect(gain);
             gain.connect(audioDest);
-            // Schedule playback at clip start
             source.start(audioCtx.currentTime + clip.start, 0, clip.duration);
           } catch (e) {
             console.warn("Could not mix audio clip into export:", clip.id, e);
@@ -90,7 +108,7 @@ export function exportStage2D(name: string): string | null {
 
     let busy = false;
     let done = false;
-    const prevLoop = st.loop;
+    const prevLoop = adapter.loop;
     const iv = window.setInterval(() => {
       if (busy || done) return;
       busy = true;
@@ -99,8 +117,7 @@ export function exportStage2D(name: string): string | null {
       clone.setAttribute("height", String(H));
       clone.removeAttribute("class");
       clone.removeAttribute("style");
-      // strip selection outlines / hover borders from the exported frame
-      clone.querySelectorAll("rect[stroke='#e87d0d'], ellipse[stroke='#e87d0d']").forEach((el) => el.remove());
+      clone.querySelectorAll("rect[stroke='#e87d0d'], ellipse[stroke='#e87d0d'], rect[stroke='#a855f7']").forEach((el) => el.remove());
       clone.querySelectorAll("[display='none']").forEach((el) => el.remove());
       const xml = new XMLSerializer().serializeToString(clone);
       const img = new Image();
@@ -121,7 +138,7 @@ export function exportStage2D(name: string): string | null {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${slug(name)}-2d.webm`;
+      a.download = `${slug(name)}-${suffix}.webm`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -130,22 +147,21 @@ export function exportStage2D(name: string): string | null {
       try {
         audioCtx?.close();
       } catch {}
-      const s2 = useStudio2d.getState();
-      s2.setLoop(prevLoop);
-      s2.setRec("done", "Video saved");
+      adapter.setLoop(prevLoop);
+      adapter.setRec("done", "Video saved");
       setTimeout(() => {
-        if (useStudio2d.getState().rec === "done") useStudio2d.getState().setRec("idle", "");
+        if (adapter.getRec() === "done") adapter.setRec("idle", "");
       }, 4000);
     };
 
-    clock2d.t = 0;
-    st.setLoop(false);
-    st.setT(0);
-    st.setRec("recording", "Recording…");
-    st.setPlaying(true);
+    adapter.onClockReset?.();
+    adapter.setLoop(false);
+    adapter.setT(0);
+    adapter.setRec("recording", "Recording…");
+    adapter.setPlaying(true);
     rec.start(250);
     window.setTimeout(() => {
-      useStudio2d.getState().setPlaying(false);
+      adapter.setPlaying(false);
       rec.stop();
     }, (dur + 0.3) * 1000);
   };
@@ -153,3 +169,26 @@ export function exportStage2D(name: string): string | null {
   void startRecording();
   return null;
 }
+
+export function exportStage2D(name: string): string | null {
+  const st = useStudio2d.getState();
+  return exportSvgTimeline(name, "2d", {
+    svg: stageSvg,
+    aspect: st.aspect,
+    clips: st.clips,
+    audioClips: st.audioClips,
+    cameraClips: st.cameraClips,
+    loop: st.loop,
+    rec: st.rec,
+    setLoop: st.setLoop,
+    setT: st.setT,
+    setRec: st.setRec,
+    setPlaying: st.setPlaying,
+    getRec: () => useStudio2d.getState().rec,
+    onClockReset: () => {
+      clock2d.t = 0;
+    },
+  });
+}
+
+export { autoDraftSvg };

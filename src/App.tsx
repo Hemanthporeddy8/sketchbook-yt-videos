@@ -11,6 +11,7 @@ import { SandboxLeft } from "./sandbox/SandboxLeft";
 import { SandboxRight } from "./sandbox/SandboxRight";
 import { MenuBar, StatusBar, ToolStrip } from "./sandbox/Chrome";
 import { Studio2D } from "./twod/Studio2D";
+import { AutoDraftStudio } from "./autodraft/AutoDraftStudio";
 import { DisplayScreen } from "./ui/DisplayScreen";
 import { roomSync } from "./sync/roomSync";
 
@@ -43,6 +44,8 @@ export default function App() {
 
       {mode === "2d" ? (
         <Studio2D />
+      ) : mode === "autodraft" ? (
+        <AutoDraftStudio />
       ) : mode === "film" ? (
         <div className="flex min-h-0 flex-1">
           <LeftPanel />

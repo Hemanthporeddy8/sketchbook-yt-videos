@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Circle, Clapperboard, Download, Image as ImageIcon, Pause, Play, RotateCcw, Undo2, Box, Pencil, Tv } from "lucide-react";
+import { Circle, Clapperboard, Download, Image as ImageIcon, Pause, Play, RotateCcw, Sparkles, Undo2, Box, Pencil, Tv } from "lucide-react";
 import { useStore } from "../store";
 import { usePlayback } from "../playback";
 import { recordVideo, saveThumbnail } from "../lib/exporter";
@@ -7,6 +7,7 @@ import { useSandbox } from "../sandbox/sandboxStore";
 import { toggleSandboxRec } from "../sandbox/recorder";
 import { useStudio2d } from "../twod/store2d";
 import { exportStage2D } from "../twod/recorder2d";
+import { useAutoDraft, exportAutoDraftVideo } from "../autodraft/autodraftStore";
 import { cn } from "../utils/cn";
 import type { Aspect } from "../lib/types";
 import { SecondScreenModal } from "../sync/SecondScreenModal";
@@ -71,6 +72,14 @@ export function Header() {
   const rec2dLabel = useStudio2d((s) => s.recLabel);
   const reset2d = useStudio2d((s) => s.reset);
 
+  const aspectAd = useAutoDraft((s) => s.aspect);
+  const setAspectAd = useAutoDraft((s) => s.setAspect);
+  const playingAd = useAutoDraft((s) => s.playing);
+  const setPlayingAd = useAutoDraft((s) => s.setPlaying);
+  const recAd = useAutoDraft((s) => s.rec);
+  const recAdLabel = useAutoDraft((s) => s.recLabel);
+  const resetAd = useAutoDraft((s) => s.reset);
+
   const [error, setError] = useState<string | null>(null);
   const [secondScreenOpen, setSecondScreenOpen] = useState(false);
   const [roomInfo, setRoomInfo] = useState<{ room: string | null; peerCount: number }>({
@@ -85,6 +94,7 @@ export function Header() {
   const isFilm = mode === "film";
   const isSb = mode === "sandbox";
   const is2d = mode === "2d";
+  const isAutoDraft = mode === "autodraft";
 
   const modeBtn = (id: typeof mode, label: string, Icon: typeof Clapperboard, activeCls: string) => (
     <button
@@ -95,8 +105,8 @@ export function Header() {
     </button>
   );
 
-  const currentAspect = is2d ? aspect2d : aspect;
-  const pickAspect = (a: Aspect) => (is2d ? setAspect2d(a) : setAspect(a));
+  const currentAspect = isAutoDraft ? aspectAd : is2d ? aspect2d : aspect;
+  const pickAspect = (a: Aspect) => (isAutoDraft ? setAspectAd(a) : is2d ? setAspect2d(a) : setAspect(a));
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 overflow-x-auto border-b border-white/5 bg-[#0b0d13] px-3">
@@ -121,6 +131,7 @@ export function Header() {
         {modeBtn("film", "Film · 3D", Clapperboard, "bg-cyan-500 text-black")}
         {modeBtn("sandbox", "Sandbox · 3D", Box, "bg-[#e87d0d] text-black")}
         {modeBtn("2d", "2D · flat", Pencil, "bg-fuchsia-500 text-black")}
+        {modeBtn("autodraft", "AutoDraft · 2D", Sparkles, "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white")}
       </div>
 
       <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
@@ -268,7 +279,7 @@ export function Header() {
       {is2d && (
         <button
           onClick={() => setPlaying2d(!playing2d)}
-          className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition", playing2d ? "bg-emerald-400 text-black hover:bg-emerald-300" : "bg-white/10 text-white hover:bg-white/15")}
+          className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition", playing2d ? "bg-emerald-400 text-black hover:bg-emerald-300" : "bg-white/10 text-white hover:bg-white/15")}
           title="Play / pause (Space)"
         >
           {playing2d ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
@@ -276,7 +287,18 @@ export function Header() {
         </button>
       )}
 
-      <div className="ml-auto flex items-center gap-2">
+      {isAutoDraft && (
+        <button
+          onClick={() => setPlayingAd(!playingAd)}
+          className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition", playingAd ? "bg-emerald-400 text-black hover:bg-emerald-300" : "bg-gradient-to-r from-violet-500/30 to-fuchsia-500/30 border border-violet-400/50 text-white hover:brightness-110")}
+          title="Play / pause AutoDraft (Space)"
+        >
+          {playingAd ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {playingAd ? "Pause" : "Play"}
+        </button>
+      )}
+
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         {isFilm && recState === "recording" && (
           <span className="flex items-center gap-1.5 rounded-md bg-red-500/15 px-2 py-1 text-[11px] font-semibold text-red-300">
             <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500 animate-pulse" /> {recLabel}
@@ -291,6 +313,11 @@ export function Header() {
         {is2d && rec2d !== "idle" && (
           <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold", rec2d === "recording" ? "bg-red-500/15 text-red-300" : "text-emerald-300")}>
             {rec2d === "recording" && <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500 animate-pulse" />} {rec2dLabel}
+          </span>
+        )}
+        {isAutoDraft && recAd !== "idle" && (
+          <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold", recAd === "recording" ? "bg-red-500/15 text-red-300" : "text-emerald-300")}>
+            {recAd === "recording" && <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500 animate-pulse" />} {recAdLabel}
           </span>
         )}
         {error && <span className="max-w-xs truncate text-[11px] text-red-300">{error}</span>}
@@ -384,6 +411,31 @@ export function Header() {
               className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-500 to-violet-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-900/30 transition hover:brightness-110 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" /> Export 2D video
+            </button>
+          </>
+        )}
+
+        {isAutoDraft && (
+          <>
+            <button
+              onClick={() => {
+                if (confirm("Reset the AutoDraft project to the starter scene?")) resetAd();
+              }}
+              title="Reset AutoDraft project"
+              className="rounded-md p-2 text-slate-500 hover:bg-white/10 hover:text-slate-200"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => {
+                setError(null);
+                const err = exportAutoDraftVideo(projectName);
+                if (err) setError(err);
+              }}
+              disabled={recAd === "recording"}
+              className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-violet-900/30 transition hover:brightness-110 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Export AutoDraft video
             </button>
           </>
         )}

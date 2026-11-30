@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Sparkles, X, Wand2, Film, Volume2, Video } from "lucide-react";
 import { useStudio2d } from "./store2d";
+import { useAutoDraft, adClock } from "../autodraft/autodraftStore";
 import { SCENE_KINDS, DEFAULT_SCENE_PALETTE, appearanceFromIndex } from "./gen2d";
 import { generateSpeechAudioTake } from "./speech2d";
 import { clock2d } from "./anim2d";
@@ -9,6 +10,7 @@ import type { Actor2D, Aspect2D, CameraClip2D, Clip2D } from "./types2d";
 
 interface ScriptToSceneModalProps {
   onClose: () => void;
+  target?: "2d" | "autodraft";
 }
 
 const TEMPLATES = [
@@ -36,7 +38,7 @@ Ben (surprised): Good news — I just clicked Script-to-Scene and finished it!`,
     sceneKind: 5, // Space
     script: `Ava (excited): Welcome aboard! Today we are exploring deep space!
 Ben (surprised): Whoa! Look at all those stars floating outside!
-Ava (happy): Remember, you can zoom the camera and dub voices right inside 2D Studio!`,
+Ava (happy): Remember, you can zoom the camera and dub voices right inside AutoDraft 2D!`,
   },
 ];
 
@@ -84,8 +86,8 @@ function mapEmotion(raw: string): { expression: string; gesture: string } {
   return { expression: "neutral", gesture: "explain" };
 }
 
-export function ScriptToSceneModal({ onClose }: ScriptToSceneModalProps) {
-  const currentAspect = useStudio2d((s) => s.aspect);
+export function ScriptToSceneModal({ onClose, target = "autodraft" }: ScriptToSceneModalProps) {
+  const currentAspect = useAutoDraft((s) => (target === "autodraft" ? s.aspect : useStudio2d.getState().aspect));
   const [scriptText, setScriptText] = useState(TEMPLATES[0].script);
   const [aspect, setAspect] = useState<Aspect2D>(currentAspect);
   const [sceneKind, setSceneKind] = useState<number>(0);
@@ -118,7 +120,7 @@ export function ScriptToSceneModal({ onClose }: ScriptToSceneModalProps) {
           species: isGirl ? "girl" : "human",
           x,
           facing,
-          scale: aspect === "9:16" ? 0.78 : 0.85,
+          scale: aspect === "9:16" ? 0.78 : 0.9,
           depth: 1,
           voicePreset: isGirl ? "female" : "male",
         };
@@ -186,8 +188,7 @@ export function ScriptToSceneModal({ onClose }: ScriptToSceneModalProps) {
         await Promise.all(audioPromises);
       }
 
-      // Apply everything cleanly to 2D Studio Store
-      useStudio2d.setState({
+      const patch = {
         aspect,
         scene: { kind: sceneKind, palette },
         actors: newActors,
@@ -195,11 +196,18 @@ export function ScriptToSceneModal({ onClose }: ScriptToSceneModalProps) {
         cameraClips: newCams,
         sceneClips: [],
         audioClips: generatedAudio,
-        selected: newActors[0] ? { kind: "actor", id: newActors[0].id } : null,
+        selected: newClips[0] ? { kind: "clip" as const, id: newClips[0].id } : null,
         t: 0,
         playing: false,
-      });
-      clock2d.t = 0;
+      };
+
+      if (target === "autodraft") {
+        useAutoDraft.setState(patch);
+        adClock.t = 0;
+      } else {
+        useStudio2d.setState(patch);
+        clock2d.t = 0;
+      }
 
       onClose();
     } finally {
