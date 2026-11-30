@@ -45,7 +45,7 @@ export function groundOf(a: Aspect2D) {
 export interface Pose2D {
   angles: Record<string, number>;
   py: number;
-  face: FaceState;
+  face: FaceState & { talk?: boolean; viseme?: number };
 }
 
 export interface ActorFrame extends Pose2D {

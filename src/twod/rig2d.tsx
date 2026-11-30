@@ -992,12 +992,36 @@ function applyFace(d: FigDom, s: NonNullable<ActorFrame["face"]>) {
     d.browL?.setAttribute("transform", `translate(0 ${lift}) rotate(${tilt} -18 -92)`);
     d.browR?.setAttribute("transform", `translate(0 ${lift}) rotate(${-tilt} 18 -92)`);
     const cy = -36 - s.smile * 2 + s.frown * 3;
-    const top = cy - 2 + s.smile * 12 - s.frown * 11;
-    const bot = top + s.jaw * 26 + s.wide * 6;
-    d.mouth?.setAttribute("d", `M -12 ${cy} Q 0 ${top} 12 ${cy} Q 0 ${bot} -12 ${cy} Z`);
-    d.mouth?.setAttribute("fill", s.jaw > 0.12 || s.wide > 0.3 ? "#5b1f1f" : "none");
-    d.mouth?.setAttribute("stroke", "#3b1d1d");
-    d.mouth?.setAttribute("stroke-width", "4");
+    const isTalking = !!s.talk || s.jaw > 0.12;
+    if (isTalking) {
+      const v = s.viseme ?? Math.floor((s.jaw * 10) % 4);
+      if (v === 1) {
+        // Rounded "Oh / Oo" viseme
+        d.mouth?.setAttribute("d", `M -7 ${cy - 4} Q 0 ${cy - 8} 7 ${cy - 4} Q 9 ${cy + 5} 7 ${cy + 10} Q 0 ${cy + 13} -7 ${cy + 10} Q -9 ${cy + 5} -7 ${cy - 4} Z`);
+      } else if (v === 2) {
+        // Wide "Ah" viseme
+        const bot = cy + 6 + Math.max(0.3, s.jaw) * 18;
+        d.mouth?.setAttribute("d", `M -13 ${cy - 2} Q 0 ${cy - 4} 13 ${cy - 2} Q 10 ${bot} 0 ${bot} Q -10 ${bot} -13 ${cy - 2} Z`);
+      } else if (v === 3) {
+        // Wide "Ee / Smile" viseme
+        d.mouth?.setAttribute("d", `M -15 ${cy - 1} Q 0 ${cy - 3} 15 ${cy - 1} Q 12 ${cy + 9} 0 ${cy + 9} Q -12 ${cy + 9} -15 ${cy - 1} Z`);
+      } else {
+        // Soft consonant / transition mouth
+        const top = cy - 2 + s.smile * 8;
+        const bot = top + Math.max(4, s.jaw * 16);
+        d.mouth?.setAttribute("d", `M -11 ${cy} Q 0 ${top} 11 ${cy} Q 0 ${bot} -11 ${cy} Z`);
+      }
+      d.mouth?.setAttribute("fill", v === 3 ? "#fef2f2" : "#7f1d1d");
+      d.mouth?.setAttribute("stroke", "#3b1d1d");
+      d.mouth?.setAttribute("stroke-width", "3.5");
+    } else {
+      const top = cy - 2 + s.smile * 12 - s.frown * 11;
+      const bot = top + s.jaw * 26 + s.wide * 6;
+      d.mouth?.setAttribute("d", `M -12 ${cy} Q 0 ${top} 12 ${cy} Q 0 ${bot} -12 ${cy} Z`);
+      d.mouth?.setAttribute("fill", s.jaw > 0.12 || s.wide > 0.3 ? "#5b1f1f" : "none");
+      d.mouth?.setAttribute("stroke", "#3b1d1d");
+      d.mouth?.setAttribute("stroke-width", "4");
+    }
   }
 }
 

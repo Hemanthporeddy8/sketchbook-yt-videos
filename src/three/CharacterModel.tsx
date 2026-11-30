@@ -208,6 +208,7 @@ export function CharacterModel({ ch, selected, editable }: { ch: SceneCharacter;
   const recording = usePlayback((s) => s.rec === "recording");
   const setSelected = useStore((s) => s.selectChar);
   const patchCharacter = useStore((s) => s.patchCharacter);
+  const patchConfig = useStore((s) => s.patchConfig);
   const gizmo = useStore((s) => s.gizmo);
 
   return (
@@ -242,8 +243,8 @@ export function CharacterModel({ ch, selected, editable }: { ch: SceneCharacter;
             } else if (gizmo === "rotate") {
               patchCharacter(ch.id, { rotationY: g.rotation.y });
             } else if (gizmo === "scale") {
-              patchCharacter(ch.id, {
-                config: { ...ch.config, height: Math.max(0.4, Math.min(3.0, g.scale.y)) },
+              patchConfig(ch.id, {
+                height: Math.max(0.4, Math.min(3.0, g.scale.y)),
               });
             }
           }}

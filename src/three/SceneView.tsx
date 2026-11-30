@@ -12,16 +12,44 @@ import { FootageScreen } from "./FootageScreen";
 import { CaptionLayer } from "./CaptionLayer";
 import { speakBrowser, stopSpeaking } from "../twod/speech2d";
 import { convertImageTo3D } from "./imageTo3D";
+import { getGlbClone } from "./glbStore";
+import { Arrow3DMesh, EnergyFlowMesh, SolarCellMesh } from "./ExplainerProps";
+import { CinematicEffects } from "./CinematicEffects";
 import type { Shape } from "../lib/types";
 import { roomSync } from "../sync/roomSync";
 
 let activeOrbitControls: any = null;
+let activeCamera: THREE.Camera | null = null;
 
-/** Applies camera presets (Wide, Close, Low, Top, Side, Follow). */
+/** Snapshots the live viewport camera position & OrbitControls target for Camera Keyframes. */
+export function snapshotCameraPose(): { pos: [number, number, number]; target: [number, number, number] } {
+  const cam = activeCamera;
+  const ctrl = activeOrbitControls;
+  const pos: [number, number, number] = cam
+    ? [Math.round(cam.position.x * 100) / 100, Math.round(cam.position.y * 100) / 100, Math.round(cam.position.z * 100) / 100]
+    : [0, 2.6, 9.5];
+  const target: [number, number, number] = ctrl?.target
+    ? [Math.round(ctrl.target.x * 100) / 100, Math.round(ctrl.target.y * 100) / 100, Math.round(ctrl.target.z * 100) / 100]
+    : [0, 1, 0];
+  return { pos, target };
+}
+
+const smooth01 = (t: number) => {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+};
+
+/** Applies camera presets AND smoothly interpolates Camera Keyframe Rails during playback/scrubbing. */
 function CameraRig() {
   const cmd = useStore((s) => s.camCmd);
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls);
+  const lastEvalTimeRef = useRef<number>(-1);
+
+  useEffect(() => {
+    activeCamera = camera;
+  }, [camera]);
+
   useEffect(() => {
     if (!cmd.nonce) return;
     try {
@@ -71,6 +99,61 @@ function CameraRig() {
       console.warn("CameraRig update error:", err);
     }
   }, [cmd.nonce, camera, controls, cmd.preset]);
+
+  // Smooth Camera Keyframe Rail Evaluation
+  useFrame(() => {
+    const kfs = useStore.getState().cameraKeyframes;
+    if (!kfs || kfs.length === 0) return;
+
+    const pb = usePlayback.getState();
+    const t = pb.time;
+    const timeChanged = Math.abs(lastEvalTimeRef.current - t) > 0.0001;
+    if (!pb.playing && !timeChanged) return;
+    lastEvalTimeRef.current = t;
+
+    const sorted = [...kfs].sort((a, b) => a.time - b.time);
+    let pos: [number, number, number] = sorted[0].pos;
+    let target: [number, number, number] = sorted[0].target;
+
+    if (t <= sorted[0].time) {
+      pos = sorted[0].pos;
+      target = sorted[0].target;
+    } else if (t >= sorted[sorted.length - 1].time) {
+      const last = sorted[sorted.length - 1];
+      pos = last.pos;
+      target = last.target;
+    } else {
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const a = sorted[i];
+        const b = sorted[i + 1];
+        if (t >= a.time && t <= b.time) {
+          const span = Math.max(0.001, b.time - a.time);
+          const f = smooth01((t - a.time) / span);
+          pos = [
+            a.pos[0] + (b.pos[0] - a.pos[0]) * f,
+            a.pos[1] + (b.pos[1] - a.pos[1]) * f,
+            a.pos[2] + (b.pos[2] - a.pos[2]) * f,
+          ];
+          target = [
+            a.target[0] + (b.target[0] - a.target[0]) * f,
+            a.target[1] + (b.target[1] - a.target[1]) * f,
+            a.target[2] + (b.target[2] - a.target[2]) * f,
+          ];
+          break;
+        }
+      }
+    }
+
+    camera.position.set(pos[0], pos[1], pos[2]);
+    const ctrl = activeOrbitControls || controls;
+    if (ctrl && ctrl.target && typeof ctrl.target.set === "function") {
+      ctrl.target.set(target[0], target[1], target[2]);
+      ctrl.update?.();
+    } else {
+      camera.lookAt(target[0], target[1], target[2]);
+    }
+  });
+
   return null;
 }
 
@@ -89,7 +172,7 @@ function PlaybackDriver() {
       return;
     }
     const st = useStore.getState();
-    const end = sceneEnd(st.clips, st.captions) + (p.rec === "recording" ? 0.6 : 0);
+    const end = sceneEnd(st.clips, st.captions, st.cameraKeyframes) + (p.rec === "recording" ? 0.6 : 0);
     let t = p.time + Math.min(dt, 0.1);
     if (t >= end) {
       stopSpeaking();
@@ -199,14 +282,24 @@ function ShapeItem({ shape, selected, editable }: { shape: Shape; selected: bool
     }
   }, [shape.type]);
 
+  const glbClone = useMemo(() => {
+    if (shape.type === "glb-model" && shape.glbId) {
+      return getGlbClone(shape.glbId);
+    }
+    return null;
+  }, [shape.type, shape.glbId]);
+
   const mat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color: shape.color || "#38bdf8",
-        roughness: 0.4,
-        metalness: 0.1,
+        emissive: shape.emissive ? (shape.glowColor || shape.color || "#38bdf8") : "#000000",
+        emissiveIntensity: shape.emissive ? (shape.emissiveIntensity ?? 1.5) : 0,
+        roughness: 0.35,
+        metalness: 0.15,
+        toneMapped: !shape.emissive,
       }),
-    [shape.color],
+    [shape.color, shape.emissive, shape.glowColor, shape.emissiveIntensity],
   );
 
   return (
@@ -223,6 +316,14 @@ function ShapeItem({ shape, selected, editable }: { shape: Shape; selected: bool
       >
         {shape.type === "custom-3d" && customMesh ? (
           <primitive object={customMesh} />
+        ) : shape.type === "glb-model" && glbClone ? (
+          <primitive object={glbClone} />
+        ) : shape.type === "energy-flow" ? (
+          <EnergyFlowMesh color={shape.color || "#38bdf8"} intensity={shape.emissiveIntensity ?? 1.8} />
+        ) : shape.type === "arrow-3d" ? (
+          <Arrow3DMesh color={shape.color || "#facc15"} emissive={shape.emissive !== false} intensity={shape.emissiveIntensity ?? 1.6} />
+        ) : shape.type === "solar-cell" ? (
+          <SolarCellMesh color={shape.color || "#1d4ed8"} intensity={shape.emissiveIntensity ?? 1.6} />
         ) : geo ? (
           <mesh geometry={geo} material={mat} castShadow receiveShadow />
         ) : null}
@@ -366,6 +467,7 @@ function Scene() {
         minDistance={1}
         maxDistance={500}
       />
+      <CinematicEffects />
     </>
   );
 }
@@ -387,10 +489,14 @@ function FilmShadingStrip({
   const setShading = useStore((s) => s.setShading);
   const xrayOpacity = useStore((s) => s.xrayOpacity);
   const setXrayOpacity = useStore((s) => s.setXrayOpacity);
+  const bloomEnabled = useStore((s) => s.bloomEnabled);
+  const setBloomEnabled = useStore((s) => s.setBloomEnabled);
+  const hdriEnabled = useStore((s) => s.hdriEnabled);
+  const setHdriEnabled = useStore((s) => s.setHdriEnabled);
   const setCamPreset = useStore((s) => s.setCamPreset);
 
   return (
-    <div className="pointer-events-auto absolute right-2 top-2 flex items-center gap-1.5 rounded-lg bg-black/75 p-1 backdrop-blur border border-white/10 shadow-xl z-20">
+    <div className="pointer-events-auto absolute right-2 top-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-black/75 p-1 backdrop-blur border border-white/10 shadow-xl z-20">
       <div className="flex items-center gap-0.5 rounded-md bg-white/5 p-0.5">
         <button
           onClick={() => setShading("wireframe")}
@@ -446,6 +552,28 @@ function FilmShadingStrip({
           />
         </div>
       )}
+
+      <button
+        onClick={() => setHdriEnabled(!hdriEnabled)}
+        title="Studio HDRI Reflections"
+        className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border transition ${
+          hdriEnabled ? "border-sky-400/50 bg-sky-500/20 text-sky-200" : "border-white/10 bg-black/50 text-slate-400"
+        }`}
+      >
+        <span>🌤️</span>
+        <span>HDRI</span>
+      </button>
+
+      <button
+        onClick={() => setBloomEnabled(!bloomEnabled)}
+        title="Unreal Bloom Glow Post-Processing"
+        className={`flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border transition ${
+          bloomEnabled ? "border-fuchsia-400/60 bg-fuchsia-500/25 text-fuchsia-200 shadow" : "border-white/10 bg-black/50 text-slate-400"
+        }`}
+      >
+        <span>✨</span>
+        <span>Bloom</span>
+      </button>
 
       <button
         onClick={() => setCamPreset("close")}

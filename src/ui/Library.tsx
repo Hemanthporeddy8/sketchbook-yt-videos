@@ -1,21 +1,39 @@
-import { useMemo, useState } from "react";
-import { Plus, Search, Sparkles } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Box, Plus, Search, Sparkles, Upload } from "lucide-react";
 import { CATALOG, CATALOG_CATEGORIES, type CatalogCategory } from "../lib/catalog";
 import { ACTION_CATEGORIES, ACTIONS, motionVariantCount, actionsForRig } from "../lib/motions";
 import { useStore } from "../store";
 import { usePlayback } from "../playback";
 import { cn } from "../utils/cn";
 import { ImageTo3DModal } from "../three/ImageTo3DModal";
+import { importGlbFile } from "../three/glbStore";
 
 const PAGE = 120;
 
 export function Library() {
   const [sub, setSub] = useState<"characters" | "motions">("characters");
   const [imgModalOpen, setImgModalOpen] = useState(false);
+  const [glbLoading, setGlbLoading] = useState(false);
+  const glbInputRef = useRef<HTMLInputElement>(null);
+  const addGlbModel = useStore((s) => s.addGlbModel);
+  const addExplainerProp = useStore((s) => s.addExplainerProp);
+
+  const handleGlbPick = async (file: File) => {
+    setGlbLoading(true);
+    try {
+      const { id, name } = await importGlbFile(file);
+      addGlbModel({ glbId: id, name });
+    } catch (err) {
+      console.error("GLB import error:", err);
+      alert("Could not load .glb/.gltf model. Make sure it is a valid binary .glb or self-contained .gltf.");
+    } finally {
+      setGlbLoading(false);
+    }
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="p-2 border-b border-white/5">
+      <div className="space-y-1.5 p-2 border-b border-white/5">
         <button
           onClick={() => setImgModalOpen(true)}
           className="w-full flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-cyan-500/20 to-blue-600/20 border border-cyan-500/40 py-2 text-xs font-bold text-cyan-200 hover:from-cyan-500/30 hover:to-blue-600/30 shadow-md transition"
@@ -23,6 +41,57 @@ export function Library() {
           <Sparkles className="h-4 w-4 text-cyan-300" />
           <span>📦 Image to 3D Model Converter</span>
         </button>
+
+        <button
+          onClick={() => glbInputRef.current?.click()}
+          disabled={glbLoading}
+          className="w-full flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-amber-500/15 to-orange-600/15 border border-amber-500/40 py-1.5 text-[11px] font-bold text-amber-200 hover:from-amber-500/25 hover:to-orange-600/25 transition disabled:opacity-50"
+          title="Import real Blender / Sketchfab / Poly Pizza .glb or .gltf 3D models"
+        >
+          <Upload className="h-3.5 w-3.5 text-amber-300" />
+          <span>{glbLoading ? "Loading 3D Model..." : "Import .GLB / .GLTF 3D Model"}</span>
+        </button>
+        <input
+          ref={glbInputRef}
+          type="file"
+          accept=".glb,.gltf"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleGlbPick(f);
+            e.target.value = "";
+          }}
+        />
+
+        {/* Explainer VFX Props */}
+        <div className="pt-1">
+          <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <Box className="h-3 w-3 text-fuchsia-400" /> 3D Explainer VFX Props
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            <button
+              onClick={() => addExplainerProp("energy-flow")}
+              className="rounded border border-white/10 bg-white/[0.04] py-1.5 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/20"
+              title="Animated glowing electron/energy flow beam"
+            >
+              ⚡ Energy Flow
+            </button>
+            <button
+              onClick={() => addExplainerProp("arrow-3d")}
+              className="rounded border border-white/10 bg-white/[0.04] py-1.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
+              title="Glowing 3D callout pointer arrow"
+            >
+              ➡️ 3D Arrow
+            </button>
+            <button
+              onClick={() => addExplainerProp("solar-cell")}
+              className="rounded border border-white/10 bg-white/[0.04] py-1.5 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/20"
+              title="Multi-layer 3D Solar Cell cutaway"
+            >
+              ☀️ Solar Cell
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="flex gap-1 border-b border-white/5 p-2">

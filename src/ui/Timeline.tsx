@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type React from "react";
-import { Film, Pause, Play, Plus, Repeat, SkipBack, Trash2, Type } from "lucide-react";
+import { Camera, Film, Pause, Play, Plus, Repeat, SkipBack, Trash2, Type } from "lucide-react";
 import { footageUrl, importFootage } from "../lib/footage";
 import { FOOTAGE_TRACK } from "../lib/types";
 import { useStore, sceneEnd } from "../store";
@@ -8,6 +8,7 @@ import { usePlayback } from "../playback";
 import { fmtTime } from "../lib/util";
 import { ACTION_MAP } from "../lib/motions";
 import { cn } from "../utils/cn";
+import { snapshotCameraPose } from "../three/SceneView";
 
 const LABEL_W = 150;
 
@@ -19,6 +20,10 @@ export function Timeline() {
   const characters = useStore((s) => s.characters);
   const clips = useStore((s) => s.clips);
   const captions = useStore((s) => s.captions);
+  const cameraKeyframes = useStore((s) => s.cameraKeyframes);
+  const addCameraKeyframe = useStore((s) => s.addCameraKeyframe);
+  const patchCameraKeyframe = useStore((s) => s.patchCameraKeyframe);
+  const removeCameraKeyframe = useStore((s) => s.removeCameraKeyframe);
   const selectedClipId = useStore((s) => s.selectedClipId);
   const selectClip = useStore((s) => s.selectClip);
   const selectChar = useStore((s) => s.selectChar);
@@ -45,7 +50,7 @@ export function Timeline() {
     });
   };
   const [pps, setPps] = useState(60);
-  const end = sceneEnd(clips, captions);
+  const end = sceneEnd(clips, captions, cameraKeyframes);
   const width = Math.max(end + 4, 14) * pps;
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -162,6 +167,21 @@ export function Timeline() {
               e.target.value = "";
             }}
           />
+          <button
+            onClick={() => {
+              const { pos, target } = snapshotCameraPose();
+              addCameraKeyframe({
+                time: Math.round(time * 10) / 10,
+                pos,
+                target,
+                label: `Cam @ ${fmtTime(time)}`,
+              });
+            }}
+            title="Snapshot current 3D camera angle at playhead for smooth glides"
+            className="flex items-center gap-1 rounded-md bg-cyan-500/15 border border-cyan-500/30 px-2 py-1 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/25"
+          >
+            <Camera className="h-3 w-3" /> + Cam Key
+          </button>
           <button onClick={() => addCaption(`Line at ${fmtTime(time)}`, Math.round(time * 10) / 10)} className="flex items-center gap-1 rounded-md bg-white/5 px-2 py-1 text-[11px] text-slate-200 hover:bg-white/10">
             <Type className="h-3 w-3" /> Add caption
           </button>
@@ -172,6 +192,10 @@ export function Timeline() {
       <div className="flex min-h-0 flex-1 overflow-y-auto">
         <div className="sticky left-0 z-20 shrink-0 border-r border-white/5 bg-[#0b0d13]" style={{ width: LABEL_W }}>
           <div className="h-6 border-b border-white/5" />
+          <div className="flex h-8 items-center justify-between border-b border-white/5 px-3 text-[10px] font-semibold uppercase tracking-wider text-cyan-300/80">
+            <span>Camera</span>
+            <span className="text-[9px] text-slate-500">{cameraKeyframes.length} keys</span>
+          </div>
           <div className="flex h-9 items-center px-3 text-[10px] font-semibold uppercase tracking-wider text-amber-300/80">Captions</div>
           <div className="flex h-11 items-center px-3 text-[10px] font-semibold uppercase tracking-wider text-sky-300/80">Footage</div>
           {characters.map((c) => (
@@ -212,6 +236,41 @@ export function Timeline() {
               {ticks.map((s) => (
                 <div key={s} className="absolute top-0 h-full border-l border-white/10 pl-1 text-[9px] text-slate-500" style={{ left: s * pps }}>
                   {s}s
+                </div>
+              ))}
+            </div>
+
+            {/* Camera Keyframe Rail */}
+            <div
+              className="relative h-8 border-b border-white/5"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                scrubFromEvent(e);
+              }}
+              onPointerMove={(e) => {
+                if (e.buttons === 1) scrubFromEvent(e);
+              }}
+            >
+              {cameraKeyframes.map((kf) => (
+                <div
+                  key={kf.id}
+                  onPointerDown={(e) => {
+                    beginDrag(e, kf.time, (nt) => patchCameraKeyframe(kf.id, { time: nt }));
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setTime(kf.time);
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    removeCameraKeyframe(kf.id);
+                  }}
+                  className="absolute top-1.5 flex h-5 -translate-x-1/2 cursor-grab items-center gap-1 rounded-full border border-cyan-400/70 bg-cyan-500/25 px-1.5 text-[9px] font-bold text-cyan-200 hover:bg-cyan-500/40 shadow"
+                  style={{ left: kf.time * pps }}
+                  title={`Camera Key @ ${kf.time.toFixed(1)}s · Drag to slide · Right-click to delete`}
+                >
+                  <span>◆</span>
+                  <span>{kf.time.toFixed(1)}s</span>
                 </div>
               ))}
             </div>

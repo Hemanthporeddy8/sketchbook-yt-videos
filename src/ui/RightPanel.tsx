@@ -7,7 +7,7 @@ import { EXPRESSIONS } from "../three/rigs";
 import { cn } from "../utils/cn";
 import { ColorInput, Field, NumberInput, Section, Select, Slider, Toggle } from "./ui-kit";
 import { MocapPanel } from "./MocapPanel";
-import type { CharacterConfig, Clip, SceneCharacter } from "../lib/types";
+import type { CharacterConfig, Clip, SceneCharacter, Shape } from "../lib/types";
 import { getEmotionVoiceTuning, getSystemVoices, speakBrowser } from "../twod/speech2d";
 
 const HATS = [
@@ -55,9 +55,61 @@ export function RightPanel() {
   );
 }
 
+function ShapeEditor({ shape }: { shape: Shape }) {
+  const patchShape = useStore((s) => s.patchShape);
+  const removeShape = useStore((s) => s.removeShape);
+  const duplicateShape = useStore((s) => s.duplicateShape);
+
+  return (
+    <Section
+      title={`3D Prop · ${shape.name || shape.type}`}
+      right={
+        <div className="flex gap-1">
+          <button onClick={() => duplicateShape(shape.id)} className="rounded bg-white/5 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-white/10">
+            Copy
+          </button>
+          <button onClick={() => removeShape(shape.id)} className="rounded bg-red-500/15 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-500/25">
+            Delete
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-2.5 rounded-lg border border-fuchsia-500/25 bg-fuchsia-950/10 p-2.5">
+        <Field label="Prop Name">
+          <input
+            value={shape.name ?? shape.type}
+            onChange={(e) => patchShape(shape.id, { name: e.target.value })}
+            className="w-full rounded border border-white/10 bg-black/40 px-2 py-1 text-xs text-slate-100 outline-none focus:border-cyan-400"
+          />
+        </Field>
+        {shape.type !== "glb-model" && shape.type !== "custom-3d" && (
+          <Field label="Color">
+            <ColorInput value={shape.color} onChange={(c) => patchShape(shape.id, { color: c, glowColor: c })} />
+          </Field>
+        )}
+        <Toggle
+          label="✨ Glow / Bloom Emissive"
+          checked={!!shape.emissive}
+          onChange={(v) => patchShape(shape.id, { emissive: v, emissiveIntensity: shape.emissiveIntensity ?? 1.8 })}
+        />
+        {shape.emissive && (
+          <Slider
+            label="Glow Intensity"
+            value={shape.emissiveIntensity ?? 1.8}
+            min={0.2}
+            max={4.0}
+            step={0.1}
+            onChange={(v) => patchShape(shape.id, { emissiveIntensity: v })}
+          />
+        )}
+      </div>
+    </Section>
+  );
+}
+
 function Inspector() {
-  const selectedId = useStore((s) => s.selectedCharId);
   const character = useStore((s) => s.characters.find((c) => c.id === s.selectedCharId));
+  const selectedShape = useStore((s) => s.shapes.find((x) => x.id === s.selectedShapeId));
   const selectedClipId = useStore((s) => s.selectedClipId);
   const clip = useStore((s) => s.clips.find((c) => c.id === s.selectedClipId));
   const captions = useStore((s) => s.captions);
@@ -67,7 +119,9 @@ function Inspector() {
 
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3">
-      {character ? <CharacterEditor ch={character} /> : <p className="text-[11px] text-slate-500">Select a character on the stage or in the Cast tab to edit it.</p>}
+      {selectedShape && <ShapeEditor shape={selectedShape} />}
+
+      {character ? <CharacterEditor ch={character} /> : !selectedShape && <p className="text-[11px] text-slate-500">Select a character or 3D prop on the stage to edit it.</p>}
 
       {character && <AddMotion characterId={character.id} rig={character.config.rig} />}
 
@@ -108,7 +162,7 @@ function Inspector() {
         </div>
       </Section>
 
-      {!selectedId && <div className="h-2" />}
+      {!character && <div className="h-2" />}
     </div>
   );
 }

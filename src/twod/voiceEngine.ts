@@ -569,7 +569,7 @@ class VoiceStudioEngine {
   /** Calculates real-time microphone RMS volume level (0.0 to 1.0) */
   getMicVolume(): number {
     if (!this.analyser || !this.timeDomainBuffer) return 0;
-    this.analyser.getByteTimeDomainData(this.timeDomainBuffer);
+    this.analyser.getByteTimeDomainData(this.timeDomainBuffer as unknown as Uint8Array<ArrayBuffer>);
     let sum = 0;
     const len = this.timeDomainBuffer.length;
     for (let i = 0; i < len; i++) {

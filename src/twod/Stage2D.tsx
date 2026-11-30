@@ -310,6 +310,7 @@ export function Stage2D() {
             const flap = 0.35 + Math.sin(clock2d.t * 22) * 0.3;
             frame.face.jaw = Math.max(frame.face.jaw ?? 0, flap);
             frame.face.talk = true;
+            frame.face.viseme = Math.floor(clock2d.t * 9) % 4;
           }
         }
 
@@ -322,6 +323,7 @@ export function Stage2D() {
             const flap = 0.25 + Math.sin(clock2d.t * 18) * 0.2;
             frame.face.jaw = Math.max(frame.face.jaw ?? 0, flap);
             frame.face.talk = true;
+            frame.face.viseme = Math.floor(clock2d.t * 8) % 4;
           }
         }
 

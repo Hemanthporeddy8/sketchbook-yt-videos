@@ -99,6 +99,15 @@ export interface Caption {
   text: string;
 }
 
+export interface CameraKeyframe {
+  id: string;
+  time: number;
+  pos: [number, number, number];
+  target: [number, number, number];
+  fov?: number;
+  label?: string;
+}
+
 export type ShapeType =
   | "box"
   | "sphere"
@@ -108,7 +117,11 @@ export type ShapeType =
   | "plane"
   | "pyramid"
   | "capsule"
-  | "custom-3d";
+  | "custom-3d"
+  | "glb-model"
+  | "energy-flow"
+  | "arrow-3d"
+  | "solar-cell";
 
 export interface Shape {
   id: string;
@@ -122,6 +135,10 @@ export interface Shape {
   customMode?: "extrude" | "relief" | "voxel";
   depth?: number;
   bevel?: number;
+  glbId?: string;
+  emissive?: boolean;
+  emissiveIntensity?: number;
+  glowColor?: string;
 }
 
 /** Timeline track id for imported video footage (not a character). */

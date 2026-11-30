@@ -3,6 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import type {
   Aspect,
   BuildTool,
+  CameraKeyframe,
   Caption,
   CharacterConfig,
   Clip,
@@ -36,6 +37,9 @@ export interface StudioState {
   worldId: string;
   shading: ViewportShading;
   xrayOpacity: number;
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  hdriEnabled: boolean;
 
   characters: SceneCharacter[];
   selectedCharId: string | null;
@@ -44,6 +48,7 @@ export interface StudioState {
   selectedClipId: string | null;
 
   captions: Caption[];
+  cameraKeyframes: CameraKeyframe[];
   takes: Take[];
   mocapTargetId: string | null;
 
@@ -67,6 +72,9 @@ export interface StudioState {
   setWorld: (id: string) => void;
   setShading: (s: ViewportShading) => void;
   setXrayOpacity: (o: number) => void;
+  setBloomEnabled: (b: boolean) => void;
+  setBloomStrength: (v: number) => void;
+  setHdriEnabled: (b: boolean) => void;
 
   addCharacter: (entry: CatalogEntry) => string;
   removeCharacter: (id: string) => void;
@@ -84,6 +92,10 @@ export interface StudioState {
   patchCaption: (id: string, patch: Partial<Caption>) => void;
   removeCaption: (id: string) => void;
 
+  addCameraKeyframe: (kf: Omit<CameraKeyframe, "id">) => string;
+  patchCameraKeyframe: (id: string, patch: Partial<CameraKeyframe>) => void;
+  removeCameraKeyframe: (id: string) => void;
+
   addTake: (take: Take) => void;
   setMocapTarget: (id: string | null) => void;
 
@@ -91,6 +103,8 @@ export interface StudioState {
 
   addShape: (type?: ShapeType) => string;
   addCustom3DModel: (params: { name: string; imageData: string; customMode: "extrude" | "relief" | "voxel"; depth: number; bevel?: number }) => string;
+  addGlbModel: (params: { glbId: string; name: string }) => string;
+  addExplainerProp: (kind: "energy-flow" | "arrow-3d" | "solar-cell") => string;
   patchShape: (id: string, patch: Partial<Shape>) => void;
   removeShape: (id: string) => void;
   duplicateShape: (id: string) => void;
@@ -110,10 +124,11 @@ export interface StudioState {
   resetProject: () => void;
 }
 
-export function sceneEnd(clips: Clip[], captions: Caption[]) {
+export function sceneEnd(clips: Clip[], captions: Caption[], cameraKeyframes?: CameraKeyframe[]) {
   let end = 6;
   for (const c of clips) end = Math.max(end, c.start + c.duration);
   for (const c of captions) end = Math.max(end, c.start + c.duration);
+  if (cameraKeyframes) for (const k of cameraKeyframes) end = Math.max(end, k.time + 0.5);
   return end;
 }
 
@@ -158,6 +173,9 @@ export const useStore = create<StudioState>()(
       worldId: "meadow",
       shading: "material",
       xrayOpacity: 0.45,
+      bloomEnabled: true,
+      bloomStrength: 0.45,
+      hdriEnabled: true,
 
       characters: starterCharacters(),
       selectedCharId: "c_human",
@@ -166,6 +184,7 @@ export const useStore = create<StudioState>()(
       selectedClipId: null,
 
       captions: starterCaptions(),
+      cameraKeyframes: [],
       takes: [],
       mocapTargetId: "c_human",
 
@@ -189,6 +208,9 @@ export const useStore = create<StudioState>()(
       setWorld: (id) => set({ worldId: id }),
       setShading: (s) => set({ shading: s }),
       setXrayOpacity: (o) => set({ xrayOpacity: o }),
+      setBloomEnabled: (b) => set({ bloomEnabled: b }),
+      setBloomStrength: (v) => set({ bloomStrength: v }),
+      setHdriEnabled: (b) => set({ hdriEnabled: b }),
 
       addCharacter: (entry) => {
         const id = uid();
@@ -246,6 +268,22 @@ export const useStore = create<StudioState>()(
       patchCaption: (id, patch) => set((s) => ({ captions: s.captions.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
       removeCaption: (id) => set((s) => ({ captions: s.captions.filter((c) => c.id !== id) })),
 
+      addCameraKeyframe: (kf) => {
+        const id = uid();
+        set((s) => ({
+          cameraKeyframes: [...s.cameraKeyframes, { ...kf, id }].sort((a, b) => a.time - b.time),
+        }));
+        return id;
+      },
+      patchCameraKeyframe: (id, patch) =>
+        set((s) => ({
+          cameraKeyframes: s.cameraKeyframes
+            .map((k) => (k.id === id ? { ...k, ...patch } : k))
+            .sort((a, b) => a.time - b.time),
+        })),
+      removeCameraKeyframe: (id) =>
+        set((s) => ({ cameraKeyframes: s.cameraKeyframes.filter((k) => k.id !== id) })),
+
       addTake: (take) => set((s) => ({ takes: [...s.takes, take] })),
       setMocapTarget: (id) => set({ mocapTargetId: id }),
 
@@ -279,6 +317,48 @@ export const useStore = create<StudioState>()(
           customMode: params.customMode,
           depth: params.depth,
           bevel: params.bevel,
+        };
+        set((s) => ({ history: pushHist(s), shapes: [...s.shapes, shape], selectedShapeId: id, buildTool: "shape" }));
+        return id;
+      },
+      addGlbModel: (params) => {
+        const id = uid();
+        const shape: Shape = {
+          id,
+          name: params.name || "Imported 3D Model",
+          type: "glb-model",
+          position: [0, 0, 0],
+          rotation: [0, 0, 0],
+          scale: [1, 1, 1],
+          color: "#ffffff",
+          glbId: params.glbId,
+        };
+        set((s) => ({ history: pushHist(s), shapes: [...s.shapes, shape], selectedShapeId: id, buildTool: "shape" }));
+        return id;
+      },
+      addExplainerProp: (kind) => {
+        const id = uid();
+        const nameMap = {
+          "energy-flow": "Energy Particle Flow",
+          "arrow-3d": "Glowing Callout Arrow",
+          "solar-cell": "Solar Panel Cutaway",
+        };
+        const colorMap = {
+          "energy-flow": "#38bdf8",
+          "arrow-3d": "#facc15",
+          "solar-cell": "#1d4ed8",
+        };
+        const shape: Shape = {
+          id,
+          name: nameMap[kind],
+          type: kind,
+          position: [0, kind === "solar-cell" ? 0.4 : 1.0, 0],
+          rotation: [0, 0, 0],
+          scale: [1, 1, 1],
+          color: colorMap[kind],
+          emissive: kind !== "solar-cell",
+          emissiveIntensity: 1.8,
+          glowColor: colorMap[kind],
         };
         set((s) => ({ history: pushHist(s), shapes: [...s.shapes, shape], selectedShapeId: id, buildTool: "shape" }));
         return id;
@@ -337,6 +417,7 @@ export const useStore = create<StudioState>()(
           characters: starterCharacters(),
           clips: starterClips(),
           captions: starterCaptions(),
+          cameraKeyframes: [],
           shapes: starterShapes(),
           blocks: {},
           history: [],
@@ -357,6 +438,7 @@ export const useStore = create<StudioState>()(
         characters: s.characters,
         clips: s.clips,
         captions: s.captions,
+        cameraKeyframes: s.cameraKeyframes,
         shapes: s.shapes,
         blocks: s.blocks,
         paletteColor: s.paletteColor,

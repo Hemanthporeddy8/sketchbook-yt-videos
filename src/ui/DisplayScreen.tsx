@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Maximize2, Minimize2, LogOut, Tv, Radio } from "lucide-react";
 import { SceneView } from "../three/SceneView";
 import { roomSync } from "../sync/roomSync";
-import { useStore } from "../store";
 
 interface DisplayScreenProps {
   onExit: () => void;
@@ -12,7 +11,6 @@ export function DisplayScreen({ onExit }: DisplayScreenProps) {
   const [roomCode, setRoomCode] = useState<string>(roomSync.getRoomCode() || "");
   const [peerCount, setPeerCount] = useState<number>(roomSync.getPeerCount());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const aspect = useStore((s) => s.aspect);
 
   useEffect(() => {
     const unsub = roomSync.subscribe((st) => {
@@ -50,9 +48,9 @@ export function DisplayScreen({ onExit }: DisplayScreenProps) {
           <span>Room #{roomCode || "----"}</span>
         </div>
 
-        <span className="flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
+        <span className={`flex items-center gap-1 text-[11px] font-medium ${peerCount > 0 ? "text-emerald-400" : "text-amber-300"}`}>
           <Radio className="h-3 w-3 animate-pulse" />
-          <span>Live Sync</span>
+          <span>{peerCount > 0 ? "Live Sync" : "Connecting..."}</span>
         </span>
 
         <span className="h-3 w-[1px] bg-white/20" />

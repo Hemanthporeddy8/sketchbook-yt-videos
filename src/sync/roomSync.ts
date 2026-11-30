@@ -144,15 +144,14 @@ class RoomSyncManager {
 
     // 2. Open public WebSocket for cross-device wireless pairing over Wi-Fi
     try {
-      // Connect via free public WebSocket echo / pubsub relay
-      const wsUrl = `wss://broker.emqx.io:8084/mqtt`;
-      // Fallback to ntfy.sh SSE / ws if needed or standard WebSocket
-      // For general browser compatibility, we use a simple lightweight WebSocket
       this.setupWebSocketRelay(code);
     } catch (e) {
       console.warn("WebSocket relay init error", e);
     }
   }
+
+  private lastNetSentAt = 0;
+  private lastNetPlaying: boolean | null = null;
 
   private setupWebSocketRelay(code: string) {
     // Using ntfy.sh free public WebSocket endpoint for real-time room streaming
@@ -194,7 +193,7 @@ class RoomSyncManager {
     } catch {}
   }
 
-  private send(payload: SyncPayload) {
+  private send(payload: SyncPayload, forceNetwork = false) {
     if (this.channel) {
       try {
         this.channel.postMessage(payload);
@@ -202,9 +201,20 @@ class RoomSyncManager {
     }
 
     if (this.ws && this.ws.readyState === WebSocket.OPEN && this.roomCode) {
+      const now = performance.now();
+      const stateFlipped = payload.type === "SYNC_FRAME" && this.lastNetPlaying !== payload.playing;
+      const shouldSendNet =
+        forceNetwork ||
+        payload.type !== "SYNC_FRAME" ||
+        stateFlipped ||
+        now - this.lastNetSentAt > 900;
+
+      if (!shouldSendNet) return;
+      this.lastNetSentAt = now;
+      if (payload.type === "SYNC_FRAME") this.lastNetPlaying = payload.playing;
+
       try {
         const topic = `editroy_room_${this.roomCode.toLowerCase()}`;
-        // Publish to ntfy topic via HTTP POST for reliable broadcast
         fetch(`https://ntfy.sh/${topic}`, {
           method: "POST",
           body: JSON.stringify(payload),
@@ -237,9 +247,9 @@ class RoomSyncManager {
       this.peerCount = 1;
       this.notify();
 
-      // Sync playback time & playing state
+      // Sync playback time & playing state (allow local 60fps clock to run without fighting small drift)
       const pb = usePlayback.getState();
-      if (Math.abs(pb.time - payload.time) > 0.05 || pb.playing !== payload.playing) {
+      if (Math.abs(pb.time - payload.time) > 0.25 || pb.playing !== payload.playing) {
         usePlayback.setState({
           time: payload.time,
           playing: payload.playing,

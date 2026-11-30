@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { X, Tv, Copy, Check, ExternalLink, QrCode, Monitor, Laptop, RefreshCw } from "lucide-react";
+import { X, Tv, Copy, Check, ExternalLink, Monitor, Laptop, RefreshCw } from "lucide-react";
 import { roomSync, type RoomRole } from "./roomSync";
 
 interface SecondScreenModalProps {
@@ -11,9 +11,9 @@ export function SecondScreenModal({ onClose, onEnterDisplayMode }: SecondScreenM
   const [tab, setTab] = useState<"host" | "join">("host");
   const [roomCode, setRoomCode] = useState<string>(roomSync.getRoomCode() || "");
   const [joinInput, setJoinInput] = useState<string>("");
-  const [connected, setConnected] = useState<boolean>(roomSync.isConnected());
   const [peerCount, setPeerCount] = useState<number>(roomSync.getPeerCount());
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
   const [currentRole, setCurrentRole] = useState<RoomRole>(roomSync.getRole());
 
   useEffect(() => {
@@ -25,7 +25,6 @@ export function SecondScreenModal({ onClose, onEnterDisplayMode }: SecondScreenM
     }
 
     const unsub = roomSync.subscribe((status) => {
-      setConnected(status.connected);
       setPeerCount(status.peerCount);
       setCurrentRole(status.role);
     });
@@ -37,6 +36,13 @@ export function SecondScreenModal({ onClose, onEnterDisplayMode }: SecondScreenM
     navigator.clipboard.writeText(roomCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleCopyUrl = () => {
+    if (!shareUrl) return;
+    navigator.clipboard.writeText(shareUrl);
+    setCopiedUrl(true);
+    setTimeout(() => setCopiedUrl(false), 2000);
   };
 
   const handleNewCode = () => {
@@ -75,9 +81,9 @@ export function SecondScreenModal({ onClose, onEnterDisplayMode }: SecondScreenM
               <Tv className="h-4 w-4" />
             </div>
             <div>
-              <span className="text-sm font-bold text-white">Wireless Second Screen</span>
+              <span className="text-sm font-bold text-white">Room Sync · Wireless Second Screen</span>
               <span className="ml-2 rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-300">
-                Smart Room Code
+                Smart Code
               </span>
             </div>
           </div>
@@ -182,8 +188,20 @@ export function SecondScreenModal({ onClose, onEnterDisplayMode }: SecondScreenM
                   <span className="font-semibold text-slate-300 block mb-1">To connect from another device (iPad/TV/Phone):</span>
                   <ol className="list-decimal list-inside space-y-1 text-[11.5px] text-slate-400">
                     <li>Open this website on your TV or iPad</li>
-                    <li>Click <b className="text-white">Second Screen</b> &rarr; enter Room Code: <b className="text-cyan-300 font-mono">{roomCode}</b></li>
+                    <li>Click <b className="text-white">📺 Room</b> &rarr; enter Room Code: <b className="text-cyan-300 font-mono">{roomCode}</b></li>
                   </ol>
+                  {shareUrl && (
+                    <div className="mt-2 flex items-center gap-1.5 rounded bg-black/50 px-2 py-1">
+                      <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-400">{shareUrl}</span>
+                      <button
+                        type="button"
+                        onClick={handleCopyUrl}
+                        className="shrink-0 rounded bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-300 hover:bg-white/20"
+                      >
+                        {copiedUrl ? "Copied!" : "Copy Link"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

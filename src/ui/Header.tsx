@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Circle, Clapperboard, Download, Image as ImageIcon, Pause, Play, RotateCcw, Undo2, Box, Pencil, Tv } from "lucide-react";
 import { useStore } from "../store";
 import { usePlayback } from "../playback";
@@ -10,6 +10,7 @@ import { exportStage2D } from "../twod/recorder2d";
 import { cn } from "../utils/cn";
 import type { Aspect } from "../lib/types";
 import { SecondScreenModal } from "../sync/SecondScreenModal";
+import { roomSync } from "../sync/roomSync";
 
 const ASPECTS: { id: Aspect; label: string; hint: string }[] = [
   { id: "16:9", label: "16:9", hint: "YouTube landscape" },
@@ -72,6 +73,14 @@ export function Header() {
 
   const [error, setError] = useState<string | null>(null);
   const [secondScreenOpen, setSecondScreenOpen] = useState(false);
+  const [roomInfo, setRoomInfo] = useState<{ room: string | null; peerCount: number }>({
+    room: roomSync.getRoomCode(),
+    peerCount: roomSync.getPeerCount(),
+  });
+
+  useEffect(() => {
+    return roomSync.subscribe((st) => setRoomInfo({ room: st.room, peerCount: st.peerCount }));
+  }, []);
 
   const isFilm = mode === "film";
   const isSb = mode === "sandbox";
@@ -80,7 +89,7 @@ export function Header() {
   const modeBtn = (id: typeof mode, label: string, Icon: typeof Clapperboard, activeCls: string) => (
     <button
       onClick={() => setMode(id)}
-      className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition", mode === id ? activeCls : "text-slate-400 hover:text-slate-200")}
+      className={cn("flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition", mode === id ? activeCls : "text-slate-400 hover:text-slate-200")}
     >
       <Icon className="h-3.5 w-3.5" /> {label}
     </button>
@@ -90,8 +99,8 @@ export function Header() {
   const pickAspect = (a: Aspect) => (is2d ? setAspect2d(a) : setAspect(a));
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-white/5 bg-[#0b0d13] px-3">
-      <div className="flex items-center gap-2 pr-2">
+    <header className="flex h-14 shrink-0 items-center gap-2 overflow-x-auto border-b border-white/5 bg-[#0b0d13] px-3">
+      <div className="flex shrink-0 items-center gap-2 pr-1">
         <img src="/icons/icon-192.png" alt="Editroy" className="h-8 w-8 rounded-lg object-contain shadow-lg shadow-cyan-900/30" />
         <div className="leading-tight">
           <div className="text-sm font-extrabold tracking-tight text-white">PixelStage</div>
@@ -103,32 +112,47 @@ export function Header() {
         <input
           value={projectName}
           onChange={(e) => setProjectName(e.target.value)}
-          className="w-48 rounded-md border border-transparent bg-white/[0.03] px-2 py-1 text-xs text-slate-200 outline-none hover:border-white/10 focus:border-cyan-500/60"
+          className="w-36 shrink-0 rounded-md border border-transparent bg-white/[0.03] px-2 py-1 text-xs text-slate-200 outline-none hover:border-white/10 focus:border-cyan-500/60"
           title="Project name (used for exported files)"
         />
       )}
 
-      <div className="ml-2 flex rounded-lg border border-white/10 bg-black/30 p-0.5">
+      <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
         {modeBtn("film", "Film · 3D", Clapperboard, "bg-cyan-500 text-black")}
         {modeBtn("sandbox", "Sandbox · 3D", Box, "bg-[#e87d0d] text-black")}
         {modeBtn("2d", "2D · flat", Pencil, "bg-fuchsia-500 text-black")}
       </div>
 
-      <div className="flex rounded-lg border border-white/10 bg-black/30 p-0.5">
+      <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
         {ASPECTS.map((a) => (
           <button
             key={a.id}
             title={a.hint}
             onClick={() => pickAspect(a.id)}
-            className={cn("rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition", currentAspect === a.id ? "bg-white/15 text-white" : "text-slate-500 hover:text-slate-200")}
+            className={cn("rounded-md px-2 py-1.5 text-[11px] font-semibold transition", currentAspect === a.id ? "bg-white/15 text-white" : "text-slate-500 hover:text-slate-200")}
           >
             {a.label}
           </button>
         ))}
       </div>
 
+      <button
+        onClick={() => setSecondScreenOpen(true)}
+        title="Connect two devices with Smart Room Code (Controller + Full Screen TV/iPad)"
+        className={cn(
+          "flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold shadow-sm transition",
+          roomInfo.room
+            ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+            : "border-cyan-400/50 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+        )}
+      >
+        <Tv className={cn("h-3.5 w-3.5", roomInfo.room ? "text-emerald-400" : "text-cyan-400")} />
+        <span>{roomInfo.room ? `Room #${roomInfo.room}` : "Room"}</span>
+        {roomInfo.peerCount > 0 && <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />}
+      </button>
+
       {isFilm && (
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <select
             onChange={(e) => {
               if (e.target.value) setCamPreset(e.target.value);
@@ -273,15 +297,7 @@ export function Header() {
 
         {isFilm && (
           <>
-            <button
-              onClick={() => setSecondScreenOpen(true)}
-              title="Wireless Second Screen & Smart Room Code"
-              className="flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 shadow-sm transition"
-            >
-              <Tv className="h-3.5 w-3.5 text-cyan-400" />
-              <span>Second Screen</span>
-            </button>
-            <button onClick={undo} disabled={!hasHistory} title="Undo (Ctrl+Z)" className="rounded-md p-2 text-slate-400 hover:bg-white/10 hover:text-slate-100 disabled:opacity-30">
+            <button onClick={undo} disabled={!hasHistory} title="Undo (Ctrl+Z)" className="shrink-0 rounded-md p-2 text-slate-400 hover:bg-white/10 hover:text-slate-100 disabled:opacity-30">
               <Undo2 className="h-4 w-4" />
             </button>
             <button
@@ -290,7 +306,7 @@ export function Header() {
                 if (err) setError(err);
               }}
               title="Save thumbnail (PNG)"
-              className="flex items-center gap-1.5 rounded-md bg-white/5 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10"
+              className="flex shrink-0 items-center gap-1.5 rounded-md bg-white/5 px-2.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10"
             >
               <ImageIcon className="h-3.5 w-3.5" /> Thumbnail
             </button>
