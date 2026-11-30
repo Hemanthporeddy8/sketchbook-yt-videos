@@ -376,7 +376,13 @@ export function fitAspect(boxW: number, boxH: number, ratio: number) {
   return { w: boxW, h: boxW / ratio };
 }
 
-function FilmShadingStrip() {
+function FilmShadingStrip({
+  isFullscreen,
+  onToggleFullscreen,
+}: {
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
+}) {
   const shading = useStore((s) => s.shading);
   const setShading = useStore((s) => s.setShading);
   const xrayOpacity = useStore((s) => s.xrayOpacity);
