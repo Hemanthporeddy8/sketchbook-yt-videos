@@ -234,7 +234,6 @@ export function CharacterModel({ ch, selected, editable }: { ch: SceneCharacter;
         <TransformControls
           object={group}
           mode={gizmo}
-          makeDefault
           onMouseUp={() => {
             const g = group.current;
             if (!g) return;

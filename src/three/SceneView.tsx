@@ -17,6 +17,7 @@ import { Arrow3DMesh, EnergyFlowMesh, SolarCellMesh } from "./ExplainerProps";
 import { CinematicEffects } from "./CinematicEffects";
 import type { Shape } from "../lib/types";
 import { roomSync } from "../sync/roomSync";
+import { ViewportErrorBoundary } from "../ui/ViewportErrorBoundary";
 
 let activeOrbitControls: any = null;
 let activeCamera: THREE.Camera | null = null;
@@ -332,7 +333,6 @@ function ShapeItem({ shape, selected, editable }: { shape: Shape; selected: bool
         <TransformControls
           object={group}
           mode={gizmo}
-          makeDefault
           onMouseUp={() => {
             const g = group.current;
             if (!g) return;
@@ -661,17 +661,19 @@ export function SceneView() {
         style={{ width: w || "100%", height: h || "100%" }}
       >
         {w > 0 && (
-          <Canvas
-            shadows
-            dpr={[1, 2]}
-            gl={{ preserveDrawingBuffer: true, antialias: true }}
-            camera={{ position: [0, 2.6, 9.5], fov: 40, near: 0.1, far: 1500 }}
-            onCreated={({ gl }) => {
-              runtime.canvas = gl.domElement;
-            }}
-          >
-            <Scene />
-          </Canvas>
+          <ViewportErrorBoundary label="Film · 3D">
+            <Canvas
+              shadows
+              dpr={[1, 2]}
+              gl={{ preserveDrawingBuffer: true, antialias: true }}
+              camera={{ position: [0, 2.6, 9.5], fov: 40, near: 0.1, far: 1500 }}
+              onCreated={({ gl }) => {
+                runtime.canvas = gl.domElement;
+              }}
+            >
+              <Scene />
+            </Canvas>
+          </ViewportErrorBoundary>
         )}
         <div className="pointer-events-none absolute left-2 top-2 flex gap-1.5">
           <span className="rounded bg-black/60 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-slate-200">{aspect}</span>

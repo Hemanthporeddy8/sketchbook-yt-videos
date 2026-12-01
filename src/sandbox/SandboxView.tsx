@@ -3,6 +3,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, OrbitControls, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import { useSandbox, PLAYER_CONFIG, type SActor, type SObject } from "./sandboxStore";
+import { ViewportErrorBoundary } from "../ui/ViewportErrorBoundary";
+
+let activeSandboxOrbit: any = null;
 import { ASSET_MAP, getProto } from "./assets";
 import {
   ensureWalker,
@@ -139,7 +142,6 @@ function ObjectView({ o, selected, editable }: { o: SObject; selected: boolean; 
         <TransformControls
           object={gRef}
           mode={gizmo}
-          makeDefault
           translationSnap={null}
           onMouseDown={() => {
             useSandbox.getState().beginEdit();
@@ -400,7 +402,6 @@ function ActorView({ a, selected, editable }: { a: SActor; selected: boolean; ed
         <TransformControls
           object={g}
           mode="translate"
-          makeDefault
           onMouseDown={() => setEditing(a.id)}
           onMouseUp={() => {
             const grp = g.current;
@@ -516,11 +517,12 @@ function CameraDirector() {
     prev.current = mode;
     if (mode === "orbit") {
       if (document.pointerLockElement) document.exitPointerLock();
-      if (controls) {
+      const ctrl = activeSandboxOrbit || controls;
+      if (ctrl && ctrl.target && typeof ctrl.target.set === "function") {
         const f = focusPoint();
         if (from === "third" || from === "first") camera.position.set(f.x - Math.sin(f.yaw) * 7, f.y + 3.5, f.z - Math.cos(f.yaw) * 7);
-        controls.target.set(f.x, f.y + 1.2, f.z);
-        controls.update();
+        ctrl.target.set(f.x, f.y + 1.2, f.z);
+        ctrl.update?.();
       }
       return;
     }
@@ -545,7 +547,8 @@ function CameraDirector() {
   }, [mode, camera, controls, smooth]);
 
   useEffect(() => {
-    if (!cmd.nonce || !controls || mode !== "orbit") return;
+    const ctrl = activeSandboxOrbit || controls;
+    if (!cmd.nonce || !ctrl || !ctrl.target || typeof ctrl.target.copy !== "function" || mode !== "orbit") return;
     const f = focusPoint();
     const focus = new THREE.Vector3(f.x, f.y + 1.2, f.z);
     const shots: Record<string, [THREE.Vector3, THREE.Vector3]> = {
@@ -557,8 +560,8 @@ function CameraDirector() {
     const pick = shots[cmd.preset];
     if (!pick) return;
     camera.position.copy(pick[0]);
-    controls.target.copy(pick[1]);
-    controls.update();
+    ctrl.target.copy(pick[1]);
+    ctrl.update?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cmd.nonce]);
 
@@ -926,6 +929,9 @@ function SandboxScene() {
       <FpsHands />
       <InputBridge />
       <OrbitControls
+        ref={(el: any) => {
+          activeSandboxOrbit = el;
+        }}
         makeDefault
         enabled={camMode === "orbit"}
         enableDamping
@@ -1171,17 +1177,19 @@ export function SandboxView() {
     <div ref={wrapRef} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#121417]">
       <div className="relative overflow-hidden shadow-2xl ring-1 ring-black/60" style={{ width: w || "100%", height: h || "100%" }}>
         {w > 0 && (
-          <Canvas
-            shadows
-            dpr={[1, 2]}
-            gl={{ preserveDrawingBuffer: true, antialias: true }}
-            camera={{ position: [0, 4, 14], fov: camMode === "first" ? 70 : 55, near: 0.05, far: 1500 }}
-            onCreated={({ gl }) => {
-              runtime.canvas = gl.domElement;
-            }}
-          >
-            <SandboxScene />
-          </Canvas>
+          <ViewportErrorBoundary label="Sandbox · 3D">
+            <Canvas
+              shadows
+              dpr={[1, 2]}
+              gl={{ preserveDrawingBuffer: true, antialias: true }}
+              camera={{ position: [0, 4, 14], fov: camMode === "first" ? 70 : 55, near: 0.05, far: 1500 }}
+              onCreated={({ gl }) => {
+                runtime.canvas = gl.domElement;
+              }}
+            >
+              <SandboxScene />
+            </Canvas>
+          </ViewportErrorBoundary>
         )}
         <ModeBar />
         <BlenderShadingStrip play={play} aspect={aspect} />
