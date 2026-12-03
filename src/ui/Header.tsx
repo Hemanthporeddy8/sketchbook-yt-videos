@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Circle, Clapperboard, Download, Image as ImageIcon, Pause, Play, RotateCcw, Sparkles, Undo2, Box, Pencil, Tv } from "lucide-react";
+import { Circle, Clapperboard, Download, Film, Image as ImageIcon, Pause, Play, RotateCcw, Sparkles, Undo2, Box, Pencil, Tv } from "lucide-react";
 import { useStore } from "../store";
 import { usePlayback } from "../playback";
 import { recordVideo, saveThumbnail } from "../lib/exporter";
@@ -8,6 +8,7 @@ import { toggleSandboxRec } from "../sandbox/recorder";
 import { useStudio2d } from "../twod/store2d";
 import { exportStage2D } from "../twod/recorder2d";
 import { useAutoDraft, exportAutoDraftVideo } from "../autodraft/autodraftStore";
+import { useStudioPro2D, exportStudio2DVideo } from "../studio2d/studioStore";
 import { cn } from "../utils/cn";
 import type { Aspect } from "../lib/types";
 import { SecondScreenModal } from "../sync/SecondScreenModal";
@@ -79,6 +80,13 @@ export function Header() {
   const recAd = useAutoDraft((s) => s.rec);
   const recAdLabel = useAutoDraft((s) => s.recLabel);
   const resetAd = useAutoDraft((s) => s.reset);
+  const aspectSt2 = useStudioPro2D((s) => s.aspect);
+  const setAspectSt2 = useStudioPro2D((s) => s.setAspect);
+  const playingSt2 = useStudioPro2D((s) => s.playing);
+  const setPlayingSt2 = useStudioPro2D((s) => s.setPlaying);
+  const recSt2 = useStudioPro2D((s) => s.rec);
+  const recSt2Label = useStudioPro2D((s) => s.recLabel);
+  const resetSt2 = useStudioPro2D((s) => s.reset);
 
   const [error, setError] = useState<string | null>(null);
   const [secondScreenOpen, setSecondScreenOpen] = useState(false);
@@ -95,6 +103,7 @@ export function Header() {
   const isSb = mode === "sandbox";
   const is2d = mode === "2d";
   const isAutoDraft = mode === "autodraft";
+  const isStudio2d = mode === "studio2d";
 
   const modeBtn = (id: typeof mode, label: string, Icon: typeof Clapperboard, activeCls: string) => (
     <button
@@ -105,8 +114,8 @@ export function Header() {
     </button>
   );
 
-  const currentAspect = isAutoDraft ? aspectAd : is2d ? aspect2d : aspect;
-  const pickAspect = (a: Aspect) => (isAutoDraft ? setAspectAd(a) : is2d ? setAspect2d(a) : setAspect(a));
+  const currentAspect = isStudio2d ? aspectSt2 : isAutoDraft ? aspectAd : is2d ? aspect2d : aspect;
+  const pickAspect = (a: Aspect) => (isStudio2d ? setAspectSt2(a) : isAutoDraft ? setAspectAd(a) : is2d ? setAspect2d(a) : setAspect(a));
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 overflow-x-auto border-b border-white/5 bg-[#0b0d13] px-3">
@@ -132,6 +141,7 @@ export function Header() {
         {modeBtn("sandbox", "Sandbox · 3D", Box, "bg-[#e87d0d] text-black")}
         {modeBtn("2d", "2D · flat", Pencil, "bg-fuchsia-500 text-black")}
         {modeBtn("autodraft", "AutoDraft · 2D", Sparkles, "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white")}
+        {modeBtn("studio2d", "Studio · 2D", Film, "bg-gradient-to-r from-amber-400 to-orange-500 text-black font-bold")}
       </div>
 
       <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
@@ -298,6 +308,17 @@ export function Header() {
         </button>
       )}
 
+      {isStudio2d && (
+        <button
+          onClick={() => setPlayingSt2(!playingSt2)}
+          className={cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition", playingSt2 ? "bg-emerald-400 text-black hover:bg-emerald-300" : "bg-gradient-to-r from-amber-400/25 to-orange-500/25 border border-amber-400/50 text-amber-100 hover:brightness-110")}
+          title="Play / pause Studio 2D (Space)"
+        >
+          {playingSt2 ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {playingSt2 ? "Pause" : "Play"}
+        </button>
+      )}
+
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {isFilm && recState === "recording" && (
           <span className="flex items-center gap-1.5 rounded-md bg-red-500/15 px-2 py-1 text-[11px] font-semibold text-red-300">
@@ -318,6 +339,11 @@ export function Header() {
         {isAutoDraft && recAd !== "idle" && (
           <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold", recAd === "recording" ? "bg-red-500/15 text-red-300" : "text-emerald-300")}>
             {recAd === "recording" && <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500 animate-pulse" />} {recAdLabel}
+          </span>
+        )}
+        {isStudio2d && recSt2 !== "idle" && (
+          <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold", recSt2 === "recording" ? "bg-red-500/15 text-red-300" : "text-emerald-300")}>
+            {recSt2 === "recording" && <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500 animate-pulse" />} {recSt2Label}
           </span>
         )}
         {error && <span className="max-w-xs truncate text-[11px] text-red-300">{error}</span>}
@@ -436,6 +462,31 @@ export function Header() {
               className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-violet-900/30 transition hover:brightness-110 disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" /> Export AutoDraft video
+            </button>
+          </>
+        )}
+
+        {isStudio2d && (
+          <>
+            <button
+              onClick={() => {
+                if (confirm("Reset Studio 2D project to the starter scene?")) resetSt2();
+              }}
+              title="Reset Studio 2D project"
+              className="rounded-md p-2 text-slate-500 hover:bg-white/10 hover:text-slate-200"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => {
+                setError(null);
+                const err = exportStudio2DVideo(projectName);
+                if (err) setError(err);
+              }}
+              disabled={recSt2 === "recording"}
+              className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-2 text-xs font-bold text-black shadow-lg shadow-amber-900/30 transition hover:brightness-110 disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" /> Export Studio 2D
             </button>
           </>
         )}

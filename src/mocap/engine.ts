@@ -67,6 +67,10 @@ export function getFaceLandmarker() {
   return faceLM;
 }
 
+export function getPoseLandmarker() {
+  return poseLM;
+}
+
 async function withDelegate<T>(fn: (delegate: "GPU" | "CPU") => Promise<T>): Promise<T> {
   try {
     return await fn("GPU");

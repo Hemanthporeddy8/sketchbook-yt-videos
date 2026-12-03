@@ -144,7 +144,7 @@ export interface Shape {
 /** Timeline track id for imported video footage (not a character). */
 export const FOOTAGE_TRACK = "__footage__";
 
-export type Mode = "film" | "sandbox" | "2d" | "autodraft";
+export type Mode = "film" | "sandbox" | "2d" | "autodraft" | "studio2d";
 export type LeftTab = "cast" | "library" | "worlds" | "build";
 export type RightTab = "inspector" | "mocap";
 export type Aspect = "16:9" | "9:16" | "1:1";
