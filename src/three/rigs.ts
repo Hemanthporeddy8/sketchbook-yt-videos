@@ -220,11 +220,14 @@ function buildHuman(c: CharacterConfig): RigInstance {
   const B = makeBoneFactory(bones);
 
   const skin = M(c.skin);
-  const top = M(c.top);
-  const bottom = M(c.bottom);
+  const dress = c.dress ?? 0;
+  const isArmored = dress === 1 || dress === 8;
+  const top = M(c.top, isArmored ? 0.32 : 0.65, isArmored ? 0.55 : 0.05);
+  const bottom = M(c.bottom, dress === 2 || dress === 3 ? 0.72 : 0.65, 0.05);
   const shoes = M(c.shoes);
   const hair = M(c.hair, 0.8);
   const accent = M(c.accessoryColor);
+  const trim = M(c.dressTrim || c.accessoryColor || "#facc15", 0.28, 0.55);
   const bw = 0.42 * c.build;
   const shX = bw / 2 + 0.04;
 
@@ -244,8 +247,58 @@ function buildHuman(c: CharacterConfig): RigInstance {
   const head = B("head", neck, 0, 0.22, 0);
   head.scale.setScalar(c.headScale);
 
-  // Outer torso & internal anatomy
-  spine.add(Mesh(new THREE.BoxGeometry(bw, 0.55, 0.26 * c.build), top, [0, 0.275, 0]));
+  // Sculpted anatomical torso (contoured chest + waist instead of flat box)
+  const chestMesh = Mesh(new THREE.CylinderGeometry(bw * 0.54, bw * 0.4, 0.34, 16), top, [0, 0.38, 0]);
+  chestMesh.scale.set(1, 1, 0.64);
+  spine.add(chestMesh);
+  const waistMesh = Mesh(new THREE.CylinderGeometry(bw * 0.4, bw * 0.44, 0.24, 16), top, [0, 0.13, 0]);
+  waistMesh.scale.set(1, 1, 0.62);
+  spine.add(waistMesh);
+
+  // Dress / Outfit 3D Attachments (10 swappable styles!)
+  if (dress === 1 || dress === 8) {
+    // Warrior Armor / Emperor Armor: chestplate emblem, belt, shoulder pauldrons, battle tassets
+    const plate = Mesh(new THREE.CylinderGeometry(bw * 0.56, bw * 0.44, 0.24, 14), trim, [0, 0.41, 0.015]);
+    plate.scale.set(1, 1, 0.66);
+    spine.add(plate);
+    spine.add(Mesh(new THREE.CylinderGeometry(bw * 0.46, bw * 0.48, 0.07, 16), trim, [0, 0.05, 0]));
+    for (const s of [1, -1]) {
+      const pauldron = Mesh(new THREE.SphereGeometry(0.11 * c.build, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), trim, [s * (shX + 0.01), 0.52, 0], [0, 0, s * -0.25]);
+      spine.add(pauldron);
+    }
+    if (dress === 8) {
+      // Emperor / King tall collar + long royal cape
+      neck.add(Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.14, 14, 1, true, Math.PI * 0.5, Math.PI), trim, [0, 0.02, -0.02]));
+      spine.add(Mesh(new THREE.BoxGeometry(bw * 1.18, 0.88, 0.025), trim, [0, 0.12, -0.17]));
+    }
+  } else if (dress === 2) {
+    // Royal Saree / Gown: flared pleated skirt + diagonal silk pallu/sash + gold border
+    hips.add(Mesh(new THREE.CylinderGeometry(bw * 0.44, bw * 0.78, 0.62, 20), bottom, [0, -0.26, 0]));
+    hips.add(Mesh(new THREE.CylinderGeometry(bw * 0.77, bw * 0.81, 0.06, 20), trim, [0, -0.55, 0]));
+    spine.add(Mesh(new THREE.BoxGeometry(0.12, 0.64, 0.29 * c.build), trim, [0.02, 0.28, 0], [0, 0, 0.52]));
+  } else if (dress === 3 || dress === 9) {
+    // Kurta & Dhoti / Gladiator Tunic: long tunic skirt + draped diagonal sash + waist belt
+    hips.add(Mesh(new THREE.CylinderGeometry(bw * 0.45, bw * 0.62, 0.44, 18), top, [0, -0.16, 0]));
+    hips.add(Mesh(new THREE.CylinderGeometry(bw * 0.46, bw * 0.47, 0.06, 16), trim, [0, 0.02, 0]));
+    spine.add(Mesh(new THREE.BoxGeometry(0.11, 0.62, 0.29 * c.build), trim, [-0.02, 0.28, 0], [0, 0, -0.48]));
+  } else if (dress === 4) {
+    // Sage / Monk Full Robe + shoulder shawl
+    hips.add(Mesh(new THREE.CylinderGeometry(bw * 0.46, bw * 0.66, 0.76, 20), bottom, [0, -0.32, 0]));
+    spine.add(Mesh(new THREE.TorusGeometry(bw * 0.44, 0.055, 10, 20), trim, [0, 0.49, 0], [Math.PI / 2, 0, 0]));
+  } else if (dress === 5) {
+    // Modern Suit & Tie: inner white shirt V + lapel + slim necktie
+    spine.add(Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.27 * c.build), M("#f8fafc"), [0, 0.34, 0.01]));
+    spine.add(Mesh(new THREE.BoxGeometry(0.045, 0.34, 0.28 * c.build), trim, [0, 0.31, 0.015]));
+  } else if (dress === 6) {
+    // Street Hoodie: hood collar + front kangaroo pocket
+    neck.add(Mesh(new THREE.TorusGeometry(0.13, 0.048, 10, 18), top, [0, -0.04, -0.02], [Math.PI / 2 + 0.2, 0, 0]));
+    spine.add(Mesh(new THREE.BoxGeometry(bw * 0.62, 0.16, 0.28 * c.build), trim, [0, 0.14, 0.01]));
+  } else if (dress === 7) {
+    // Stealth Ninja: crossed chest straps + shin/wrist wraps
+    spine.add(Mesh(new THREE.BoxGeometry(0.07, 0.58, 0.28 * c.build), trim, [0, 0.28, 0], [0, 0, 0.48]));
+    spine.add(Mesh(new THREE.BoxGeometry(0.07, 0.58, 0.28 * c.build), trim, [0, 0.28, 0], [0, 0, -0.48]));
+  }
+
   // Vertebrae spinal column
   spine.add(anatMesh(new THREE.CylinderGeometry(0.035, 0.04, 0.52, 10), boneWhite, [0, 0.26, -0.05]));
   // Ribcage wraps around chest
@@ -259,7 +312,9 @@ function buildHuman(c: CharacterConfig): RigInstance {
   spine.add(anatMesh(new THREE.SphereGeometry(0.065, 10, 8), organStomach, [0.04, 0.18, 0.02]));
 
   // Hips outer & pelvis bone
-  hips.add(Mesh(new THREE.BoxGeometry(bw * 0.9, 0.16, 0.24), bottom, [0, -0.02, 0]));
+  const hipMesh = Mesh(new THREE.CylinderGeometry(bw * 0.42, bw * 0.44, 0.16, 16), bottom, [0, -0.02, 0]);
+  hipMesh.scale.set(1, 1, 0.62);
+  hips.add(hipMesh);
   hips.add(anatMesh(new THREE.TorusGeometry(bw * 0.3, 0.022, 8, 16), boneWhite, [0, 0.02, 0], [Math.PI / 2, 0, 0]));
 
   neck.add(Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 12), skin, [0, -0.03, 0]));
@@ -268,24 +323,26 @@ function buildHuman(c: CharacterConfig): RigInstance {
   for (const side of [1, -1]) {
     const p = side > 0 ? "l" : "r";
     const up = B(`${p}UpperArm`, spine, side * shX, 0.5, 0);
-    spine.add(Mesh(new THREE.SphereGeometry(0.07, 12, 10), top, [side * shX, 0.5, 0]));
-    up.add(Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.32, 10), top, [0, -0.16, 0]));
+    spine.add(Mesh(new THREE.SphereGeometry(0.072, 12, 10), top, [side * shX, 0.5, 0]));
+    up.add(Mesh(new THREE.CylinderGeometry(0.058, 0.05, 0.32, 12), dress === 1 || dress === 3 || dress === 9 ? skin : top, [0, -0.16, 0]));
     up.add(anatMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.28, 8), boneWhite, [0, -0.16, 0]));
 
     const lo = B(`${p}LowerArm`, up, 0, -0.32, 0);
-    lo.add(Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.3, 10), top, [0, -0.15, 0]));
+    lo.add(Mesh(new THREE.SphereGeometry(0.05, 10, 8), dress === 1 || dress === 3 || dress === 9 ? skin : top, [0, 0, 0]));
+    lo.add(Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.3, 12), dress === 1 ? trim : dress === 3 || dress === 9 ? skin : top, [0, -0.15, 0]));
     lo.add(anatMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.26, 8), boneWhite, [0, -0.15, 0]));
 
     const hand = B(`${p}Hand`, lo, 0, -0.3, 0);
-    hand.add(Mesh(new THREE.SphereGeometry(0.06, 12, 10), skin, [0, -0.06, 0]));
+    hand.add(Mesh(new THREE.SphereGeometry(0.058, 12, 10), skin, [0, -0.06, 0]));
 
     const legX = 0.1 * c.build;
     const ul = B(`${p}UpperLeg`, hips, side * legX, -0.02, 0);
-    ul.add(Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.42, 10), bottom, [0, -0.21, 0]));
+    ul.add(Mesh(new THREE.CylinderGeometry(0.078, 0.065, 0.42, 12), bottom, [0, -0.21, 0]));
     ul.add(anatMesh(new THREE.CylinderGeometry(0.03, 0.028, 0.36, 8), boneWhite, [0, -0.21, 0]));
 
     const ll = B(`${p}LowerLeg`, ul, 0, -0.42, 0);
-    ll.add(Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.4, 10), bottom, [0, -0.2, 0]));
+    ll.add(Mesh(new THREE.SphereGeometry(0.064, 10, 8), bottom, [0, 0, 0]));
+    ll.add(Mesh(new THREE.CylinderGeometry(0.065, 0.052, 0.4, 12), dress === 1 ? trim : bottom, [0, -0.2, 0]));
     ll.add(anatMesh(new THREE.CylinderGeometry(0.026, 0.024, 0.34, 8), boneWhite, [0, -0.2, 0]));
 
     const foot = B(`${p}Foot`, ll, 0, -0.42, 0);

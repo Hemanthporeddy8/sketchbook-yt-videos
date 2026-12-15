@@ -12,6 +12,8 @@ export interface CharacterConfig {
   shoes: string;
   hat: number; // 0 none,1 cap,2 top hat,3 crown,4 beanie,5 cowboy,6 party,7 wizard,8 antenna,9 halo
   hatColor: string;
+  dress?: number; // 0 casual, 1 warrior armor, 2 royal saree/gown, 3 kurta & dhoti, 4 sage robe, 5 suit, 6 hoodie, 7 ninja, 8 emperor robe, 9 gladiator tunic
+  dressTrim?: string; // secondary trim/gold/armor accent color
   accessory: number; // 0 none,1 glasses,2 bowtie,3 cape,4 backpack,5 headphones,6 scarf
   accessoryColor: string;
   wings: boolean;

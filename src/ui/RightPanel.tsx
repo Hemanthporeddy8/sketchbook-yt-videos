@@ -23,6 +23,18 @@ const ACCESSORIES = [
   { value: 0, label: "None" }, { value: 1, label: "Glasses" }, { value: 2, label: "Bow tie" }, { value: 3, label: "Cape" },
   { value: 4, label: "Backpack" }, { value: 5, label: "Headphones" }, { value: 6, label: "Scarf" },
 ];
+const DRESSES = [
+  { value: 0, label: "0 · Casual Separates" },
+  { value: 1, label: "1 · Warrior Armor & Pauldrons" },
+  { value: 2, label: "2 · Royal Saree / Gown" },
+  { value: 3, label: "3 · Kurta & Dhoti" },
+  { value: 4, label: "4 · Sage / Monk Robe" },
+  { value: 5, label: "5 · Modern Suit & Blazer" },
+  { value: 6, label: "6 · Street Hoodie" },
+  { value: 7, label: "7 · Stealth Ninja" },
+  { value: 8, label: "8 · Emperor Cape Robe" },
+  { value: 9, label: "9 · Gladiator Tunic" },
+];
 const EARS = [
   { value: 0, label: "Pointy" }, { value: 1, label: "Round" }, { value: 2, label: "Floppy" }, { value: 3, label: "Long" },
 ];
@@ -173,6 +185,7 @@ function CharacterEditor({ ch }: { ch: SceneCharacter }) {
   const removeCharacter = useStore((s) => s.removeCharacter);
   const duplicateCharacter = useStore((s) => s.duplicateCharacter);
   const setMocapTarget = useStore((s) => s.setMocapTarget);
+  const setRightTab = useStore((s) => s.setRightTab);
   const mocapTarget = useStore((s) => s.mocapTargetId);
   const c = ch.config;
   const cfg = (patch: Partial<CharacterConfig>) => patchConfig(ch.id, patch);
@@ -189,6 +202,22 @@ function CharacterEditor({ ch }: { ch: SceneCharacter }) {
           {ch.category} · {c.rig}
           {c.species ? ` · ${c.species}` : ""}
         </div>
+        {c.rig === "human" && (
+          <button
+            onClick={() => {
+              setMocapTarget(ch.id);
+              setRightTab("mocap");
+            }}
+            className={cn(
+              "mt-2 w-full rounded-md py-1.5 text-[11px] font-bold transition",
+              mocapTarget === ch.id
+                ? "bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/30"
+                : "bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/25",
+            )}
+          >
+            {mocapTarget === ch.id ? "🎥 Active Camera Target · Open Mocap" : "🎥 Follow My Camera (Webcam Mocap)"}
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -207,10 +236,18 @@ function CharacterEditor({ ch }: { ch: SceneCharacter }) {
       <div className="space-y-2 rounded-lg border border-white/5 bg-white/[0.02] p-2.5">
         {c.rig === "human" && (
           <>
+            <div className="rounded-md border border-amber-500/30 bg-amber-950/15 p-2 space-y-1.5">
+              <Field label="👗 Dress / Outfit Style">
+                <Select value={c.dress ?? 0} onChange={(v) => cfg({ dress: v })} options={DRESSES} />
+              </Field>
+              <Field label="✨ Armor / Dress Trim">
+                <ColorInput value={c.dressTrim || c.accessoryColor || "#facc15"} onChange={(v) => cfg({ dressTrim: v })} />
+              </Field>
+            </div>
             <Field label="Skin"><ColorInput value={c.skin} onChange={(v) => cfg({ skin: v })} /></Field>
             <Field label="Hair color"><ColorInput value={c.hair} onChange={(v) => cfg({ hair: v })} /></Field>
-            <Field label="Shirt"><ColorInput value={c.top} onChange={(v) => cfg({ top: v })} /></Field>
-            <Field label="Pants"><ColorInput value={c.bottom} onChange={(v) => cfg({ bottom: v })} /></Field>
+            <Field label="Top / Tunic"><ColorInput value={c.top} onChange={(v) => cfg({ top: v })} /></Field>
+            <Field label="Pants / Skirt"><ColorInput value={c.bottom} onChange={(v) => cfg({ bottom: v })} /></Field>
             <Field label="Shoes"><ColorInput value={c.shoes} onChange={(v) => cfg({ shoes: v })} /></Field>
             <Field label="Hair style"><Select value={c.hairStyle} onChange={(v) => cfg({ hairStyle: v })} options={HAIR} /></Field>
             <Field label="Hat"><Select value={c.hat} onChange={(v) => cfg({ hat: v })} options={HATS} /></Field>

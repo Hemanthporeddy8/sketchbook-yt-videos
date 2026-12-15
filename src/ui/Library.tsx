@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Box, Plus, Search, Sparkles, Upload } from "lucide-react";
 import { CATALOG, CATALOG_CATEGORIES, type CatalogCategory } from "../lib/catalog";
-import { ACTION_CATEGORIES, ACTIONS, motionVariantCount, actionsForRig } from "../lib/motions";
+import { ACTION_CATEGORIES, buildMotionPresets, motionVariantCount } from "../lib/motions";
 import { useStore } from "../store";
 import { usePlayback } from "../playback";
 import { cn } from "../utils/cn";
@@ -104,7 +104,7 @@ export function Library() {
               sub === k ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-slate-200",
             )}
           >
-            {k === "characters" ? `Characters · ${CATALOG.length}` : `Motions · ${ACTIONS.length}`}
+            {k === "characters" ? `Characters · ${CATALOG.length}` : `Motions · ${buildMotionPresets().length.toLocaleString()}+`}
           </button>
         ))}
       </div>
@@ -117,7 +117,7 @@ export function Library() {
 function CharacterLibrary() {
   const addCharacter = useStore((s) => s.addCharacter);
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState<CatalogCategory | "All">("All");
+  const [cat, setCat] = useState<CatalogCategory | "All">("Heroes");
   const [limit, setLimit] = useState(PAGE);
 
   const filtered = useMemo(() => {
@@ -209,59 +209,110 @@ function MotionLibrary() {
   const selectedId = useStore((s) => s.selectedCharId);
   const rig = useStore((s) => s.characters.find((c) => c.id === s.selectedCharId)?.config.rig);
   const addClip = useStore((s) => s.addClip);
+  const [mq, setMq] = useState("");
+  const [mCat, setMCat] = useState<string>("All");
+  const [mLimit, setMLimit] = useState(90);
+
   const variants = motionVariantCount();
-  const list = rig ? actionsForRig(rig) : ACTIONS;
+  const allPresets = useMemo(() => buildMotionPresets(rig), [rig]);
+  const filtered = useMemo(() => {
+    const term = mq.trim().toLowerCase();
+    return allPresets.filter(
+      (p) =>
+        (mCat === "All" || p.cat === mCat) &&
+        (!term || p.label.toLowerCase().includes(term) || p.cat.toLowerCase().includes(term) || p.style.toLowerCase().includes(term)),
+    );
+  }, [allPresets, mq, mCat]);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-3">
-      <div className="mb-3 rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-3">
-        <div className="text-[11px] uppercase tracking-wider text-cyan-300">Procedural motion engine</div>
-        <div className="mt-1 text-xl font-bold text-white">{variants.toLocaleString()}</div>
-        <div className="text-[11px] leading-relaxed text-slate-400">
-          distinct motion variants from {ACTIONS.length} base actions × 8 styles × 5 intensities × 5 speeds × mirror × 4 phase variants. Pick any and it plays
-          instantly on the selected character.
-        </div>
-      </div>
-      {!selectedId && <p className="mb-2 text-[11px] text-amber-300/80">Select a character in the Cast tab to apply motions. Showing all motions.</p>}
-      {selectedId && rig && <p className="mb-2 text-[11px] text-slate-500">Showing {rig} motions · {list.length} actions</p>}
-      {ACTION_CATEGORIES.map((cat) => {
-        const items = list.filter((a) => a.cat === cat);
-        if (!items.length) return null;
-        return (
-          <div key={cat} className="mb-3">
-            <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{cat}</div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {items.map((a) => (
-                <button
-                  key={a.id}
-                  disabled={!selectedId}
-                  onClick={() => {
-                    if (!selectedId) return;
-                    addClip({
-                      characterId: selectedId,
-                      start: Math.max(0, Math.round(usePlayback.getState().time * 10) / 10),
-                      duration: 3,
-                      kind: "action",
-                      actionId: a.id,
-                      style: "normal",
-                      intensity: 1,
-                      speed: 1,
-                      mirror: false,
-                      variant: 0,
-                      expression: "neutral",
-                      talk: false,
-                    });
-                  }}
-                  className="rounded-md border border-white/5 bg-white/[0.03] px-2 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-cyan-500/40 hover:bg-cyan-500/10 disabled:opacity-40"
-                >
-                  {a.name}
-                  <span className="block text-[9px] text-slate-500">{a.rig}</span>
-                </button>
-              ))}
-            </div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="space-y-2 border-b border-white/5 p-3">
+        <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 p-2.5">
+          <div className="text-[10px] uppercase tracking-wider text-cyan-300">Pre-loaded Actions & Movements</div>
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <span className="text-lg font-bold text-white">{allPresets.length.toLocaleString()}+</span>
+            <span className="text-[10px] text-slate-400">presets ({variants.toLocaleString()} total variants)</span>
           </div>
-        );
-      })}
+        </div>
+
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-500" />
+          <input
+            value={mq}
+            onChange={(e) => {
+              setMq(e.target.value);
+              setMLimit(90);
+            }}
+            placeholder="Search sword, bow, walk, royal, dance…"
+            className="w-full rounded-md border border-white/10 bg-black/30 py-2 pl-8 pr-2 text-xs text-slate-100 outline-none placeholder:text-slate-600 focus:border-cyan-500/60"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1">
+          {["All", ...ACTION_CATEGORIES].map((cat) => (
+            <button
+              key={cat}
+              onClick={() => {
+                setMCat(cat);
+                setMLimit(90);
+              }}
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-[10px] font-medium transition",
+                mCat === cat ? "border-cyan-400 bg-cyan-400/15 text-cyan-200" : "border-white/10 text-slate-400 hover:border-white/25",
+              )}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {!selectedId && <p className="text-[10px] text-amber-300/80">Select a character in Cast to apply motions.</p>}
+        {selectedId && rig && (
+          <p className="text-[10px] text-slate-500">
+            Showing {filtered.length.toLocaleString()} {rig} motions · click to add to timeline
+          </p>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        <div className="grid grid-cols-2 gap-1.5">
+          {filtered.slice(0, mLimit).map((a) => (
+            <button
+              key={a.key}
+              disabled={!selectedId}
+              onClick={() => {
+                if (!selectedId) return;
+                addClip({
+                  characterId: selectedId,
+                  start: Math.max(0, Math.round(usePlayback.getState().time * 10) / 10),
+                  duration: 3,
+                  kind: "action",
+                  actionId: a.actionId,
+                  style: a.style,
+                  intensity: a.intensity,
+                  speed: a.speed,
+                  mirror: a.mirror,
+                  variant: 0,
+                  expression: "neutral",
+                  talk: false,
+                });
+              }}
+              className="rounded-md border border-white/5 bg-white/[0.03] px-2 py-1.5 text-left text-[11px] text-slate-200 transition hover:border-cyan-500/40 hover:bg-cyan-500/10 disabled:opacity-40"
+            >
+              <div className="truncate font-medium">{a.label}</div>
+              <span className="block truncate text-[9px] text-slate-500">{a.cat} · {a.rig}</span>
+            </button>
+          ))}
+        </div>
+        {filtered.length > mLimit && (
+          <button
+            onClick={() => setMLimit((l) => l + 120)}
+            className="mt-2.5 w-full rounded-md border border-white/10 py-2 text-xs text-slate-300 hover:bg-white/5"
+          >
+            Show more ({(filtered.length - mLimit).toLocaleString()} left)
+          </button>
+        )}
+      </div>
     </div>
   );
 }

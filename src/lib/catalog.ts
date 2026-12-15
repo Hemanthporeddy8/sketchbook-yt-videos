@@ -1,7 +1,7 @@
 import type { CharacterConfig, RigType } from "./types";
 import { mulberry32 } from "./util";
 
-export type CatalogCategory = "People" | "Memeoji" | "Animals" | "Creatures";
+export type CatalogCategory = "Heroes" | "People" | "Memeoji" | "Animals" | "Creatures";
 
 export interface CatalogEntry {
   id: string;
@@ -24,6 +24,8 @@ export function defaultConfig(rig: RigType = "human"): CharacterConfig {
     shoes: "#111827",
     hat: 0,
     hatColor: "#ef4444",
+    dress: 0,
+    dressTrim: "#facc15",
     accessory: 0,
     accessoryColor: "#facc15",
     wings: false,
@@ -78,6 +80,91 @@ function buildCatalog(): CatalogEntry[] {
   const range = (a: number, b: number) => a + r() * (b - a);
   const chance = (p: number) => r() < p;
   const out: CatalogEntry[] = [];
+
+  // 10 Curated Epic & Movie Hero Base Models (dress-swappable + camera mocap ready)
+  const HERO_PRESETS: Array<{ id: string; name: string; emoji: string; tags: string[]; patch: Partial<CharacterConfig> }> = [
+    {
+      id: "hero_arjuna",
+      name: "Arjuna · Royal Archer",
+      emoji: "🏹",
+      tags: ["hero", "warrior", "kurukshetra", "archer", "epic"],
+      patch: { skin: "#d99b66", hair: "#1b1b1b", hairStyle: 2, top: "#1e3a8a", bottom: "#fef3c7", shoes: "#78350f", hat: 3, hatColor: "#facc15", dress: 3, dressTrim: "#facc15", accessory: 3, accessoryColor: "#f59e0b", height: 0.96, build: 1.04, eyeColor: "#1f2937" },
+    },
+    {
+      id: "hero_karna",
+      name: "Karna · Sun Warrior",
+      emoji: "⚔️",
+      tags: ["hero", "warrior", "kurukshetra", "armor", "sun"],
+      patch: { skin: "#c68642", hair: "#1b1b1b", hairStyle: 1, top: "#b45309", bottom: "#7f1d1d", shoes: "#451a03", hat: 3, hatColor: "#fde047", dress: 1, dressTrim: "#fde047", accessory: 3, accessoryColor: "#dc2626", height: 0.98, build: 1.1, eyeColor: "#92400e" },
+    },
+    {
+      id: "hero_draupadi",
+      name: "Draupadi · Royal Queen",
+      emoji: "👑",
+      tags: ["hero", "queen", "kurukshetra", "royal", "saree"],
+      patch: { skin: "#e0ac69", hair: "#1b1b1b", hairStyle: 2, top: "#be123c", bottom: "#9f1239", shoes: "#78350f", hat: 3, hatColor: "#facc15", dress: 2, dressTrim: "#fde047", accessory: 6, accessoryColor: "#facc15", height: 0.92, build: 0.88, eyeColor: "#1f2937" },
+    },
+    {
+      id: "hero_bhima",
+      name: "Bhima · Mace Titan",
+      emoji: "🛡️",
+      tags: ["hero", "warrior", "kurukshetra", "heavy", "mace"],
+      patch: { skin: "#c68642", hair: "#1b1b1b", hairStyle: 3, top: "#7f1d1d", bottom: "#fef3c7", shoes: "#451a03", hat: 0, hatColor: "#facc15", dress: 1, dressTrim: "#f59e0b", accessory: 0, accessoryColor: "#facc15", height: 1.06, build: 1.32, eyeColor: "#1f2937" },
+    },
+    {
+      id: "hero_krishna",
+      name: "Krishna · Divine Strategist",
+      emoji: "🦚",
+      tags: ["hero", "divine", "kurukshetra", "royal", "strategist"],
+      patch: { skin: "#60a5fa", hair: "#1b1b1b", hairStyle: 2, top: "#facc15", bottom: "#eab308", shoes: "#78350f", hat: 3, hatColor: "#22c55e", dress: 3, dressTrim: "#fbbf24", accessory: 6, accessoryColor: "#f43f5e", height: 0.95, build: 0.98, eyeColor: "#1e3a8a" },
+    },
+    {
+      id: "hero_bhishma",
+      name: "Bhishma · Elder Commander",
+      emoji: "🔱",
+      tags: ["hero", "sage", "commander", "kurukshetra", "elder"],
+      patch: { skin: "#e0ac69", hair: "#f8fafc", hairStyle: 2, top: "#f8fafc", bottom: "#e2e8f0", shoes: "#78350f", hat: 0, hatColor: "#e2e8f0", dress: 4, dressTrim: "#94a3b8", accessory: 3, accessoryColor: "#cbd5e1", height: 1.0, build: 1.08, eyeColor: "#475569" },
+    },
+    {
+      id: "hero_vikram",
+      name: "Vikram · Modern Hero",
+      emoji: "🕶️",
+      tags: ["hero", "modern", "suit", "action"],
+      patch: { skin: "#e0ac69", hair: "#1b1b1b", hairStyle: 1, top: "#1e293b", bottom: "#0f172a", shoes: "#111827", hat: 0, hatColor: "#111827", dress: 5, dressTrim: "#38bdf8", accessory: 1, accessoryColor: "#111827", height: 0.96, build: 1.02, eyeColor: "#1f2937" },
+    },
+    {
+      id: "hero_maya",
+      name: "Maya · Action Heroine",
+      emoji: "🌟",
+      tags: ["hero", "heroine", "modern", "gown", "action"],
+      patch: { skin: "#f1c27d", hair: "#3b2a1a", hairStyle: 4, top: "#0d9488", bottom: "#134e4a", shoes: "#111827", hat: 0, hatColor: "#0d9488", dress: 2, dressTrim: "#fde047", accessory: 0, accessoryColor: "#fde047", height: 0.92, build: 0.88, eyeColor: "#16a34a" },
+    },
+    {
+      id: "hero_rohan",
+      name: "Rohan · Agile Scout",
+      emoji: "⚡",
+      tags: ["hero", "scout", "hoodie", "parkour"],
+      patch: { skin: "#e0ac69", hair: "#3b2a1a", hairStyle: 3, top: "#dc2626", bottom: "#1e293b", shoes: "#f8fafc", hat: 1, hatColor: "#111827", dress: 6, dressTrim: "#facc15", accessory: 4, accessoryColor: "#facc15", height: 0.86, build: 0.92, eyeColor: "#1f2937" },
+    },
+    {
+      id: "hero_shadow",
+      name: "Shadow · Dark Overlord",
+      emoji: "🦇",
+      tags: ["hero", "villain", "armor", "dark", "epic"],
+      patch: { skin: "#94a3b8", hair: "#111827", hairStyle: 2, top: "#18181b", bottom: "#09090b", shoes: "#000000", hat: 3, hatColor: "#dc2626", dress: 8, dressTrim: "#ef4444", accessory: 3, accessoryColor: "#991b1b", horns: true, height: 1.04, build: 1.15, eyeColor: "#ef4444" },
+    },
+  ];
+
+  for (const h of HERO_PRESETS) {
+    out.push({
+      id: h.id,
+      name: h.name,
+      category: "Heroes",
+      emoji: h.emoji,
+      tags: h.tags,
+      config: { ...defaultConfig("human"), ...h.patch },
+    });
+  }
 
   // 180 people (human rig)
   for (let i = 0; i < 180; i++) {
@@ -229,7 +316,7 @@ function buildCatalog(): CatalogEntry[] {
 
 export const CATALOG: CatalogEntry[] = buildCatalog();
 
-export const CATALOG_CATEGORIES: CatalogCategory[] = ["People", "Memeoji", "Animals", "Creatures"];
+export const CATALOG_CATEGORIES: CatalogCategory[] = ["Heroes", "People", "Memeoji", "Animals", "Creatures"];
 
 export function catalogById(id: string) {
   return CATALOG.find((c) => c.id === id);

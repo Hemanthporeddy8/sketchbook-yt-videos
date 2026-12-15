@@ -38,6 +38,10 @@ export interface MotionStyle {
 
 export const STYLES: MotionStyle[] = [
   { id: "normal", name: "Normal", amp: 1, freq: 1 },
+  { id: "heroic", name: "Heroic", amp: 1.2, freq: 0.95, offsets: { spine: [-0.08, 0, 0], head: [-0.05, 0, 0] } },
+  { id: "battle", name: "Battle Fury", amp: 1.45, freq: 1.4, offsets: { spine: [0.16, 0, 0] } },
+  { id: "royal", name: "Royal", amp: 0.85, freq: 0.75, offsets: { spine: [-0.06, 0, 0], head: [-0.08, 0, 0] } },
+  { id: "dramatic", name: "Dramatic", amp: 1.35, freq: 0.85, offsets: { head: [-0.1, 0.08, 0] } },
   { id: "energetic", name: "Energetic", amp: 1.25, freq: 1.35 },
   { id: "lazy", name: "Lazy", amp: 0.7, freq: 0.6, offsets: { spine: [0.12, 0, 0] } },
   { id: "sad", name: "Sad", amp: 0.6, freq: 0.7, offsets: { head: [0.35, 0, 0], spine: [0.15, 0, 0] } },
@@ -97,6 +101,44 @@ const HUMAN: MotionAction[] = [
   { id: "superhero", name: "Superhero Hover", rig: "human", cat: "Action", osc: [o("lUpperArm", "z", 0, 0, 1.3), o("rUpperArm", "z", 0, 0, -1.3), o("spine", "x", 0, 0, 0.3), o("hips", "py", 0.05, 1, 0, 0, true)] },
   { id: "tpose", name: "T-Pose", rig: "human", cat: "Action", osc: [o("lUpperArm", "z", 0, 0, 1.57), o("rUpperArm", "z", 0, 0, -1.57), o("head", "y", 0.05, 0.3)] },
   { id: "slump", name: "Sad Slump", rig: "human", cat: "Emote", osc: [o("spine", "x", 0, 0, 0.35), o("head", "x", 0, 0, 0.4), o("lUpperArm", "z", 0, 0, 0.25), o("rUpperArm", "z", 0, 0, -0.25), o("hips", "py", 0, 0, -0.05)] },
+  // Epic Combat, Archery, Sword, Mace & Chariot (Kurukshetra & Movie Action)
+  { id: "bow_draw", name: "Bow Draw & Aim", rig: "human", cat: "Combat", osc: [o("lUpperArm", "x", 0, 0, -1.55), o("lUpperArm", "z", 0, 0, 0.35), o("rUpperArm", "x", 0.15, 0.6, -1.45), o("rLowerArm", "x", 0.3, 0.6, -1.6), o("spine", "y", 0, 0, 0.55), o("head", "y", 0, 0, -0.5), o("lUpperLeg", "x", 0, 0, -0.3), o("rUpperLeg", "x", 0, 0, 0.3)] },
+  { id: "bow_volley", name: "Rapid Arrow Volley", rig: "human", cat: "Combat", osc: [o("lUpperArm", "x", 0.05, 2, -1.55), o("rUpperArm", "x", 0.5, 2.5, -1.2), o("rLowerArm", "x", 0.7, 2.5, -1.2), o("spine", "y", 0.1, 2.5, 0.5), o("head", "y", 0, 0, -0.45)] },
+  { id: "sword_slash", name: "Sword Slash", rig: "human", cat: "Combat", osc: [o("rUpperArm", "x", 1.2, 1.8, -0.8), o("rUpperArm", "z", 0.6, 1.8, -0.6), o("rLowerArm", "x", 0.4, 1.8, -0.5), o("spine", "y", 0.5, 1.8), o("lUpperLeg", "x", 0.2, 1.8, -0.25), o("rUpperLeg", "x", 0.2, 1.8, 0.25)] },
+  { id: "sword_combo", name: "Twin Sword Combo", rig: "human", cat: "Combat", osc: [o("rUpperArm", "x", 1.1, 2.2, -0.9), o("lUpperArm", "x", 1.1, 2.2, -0.9, P), o("rLowerArm", "x", 0.5, 2.2, -0.7), o("lLowerArm", "x", 0.5, 2.2, -0.7, P), o("spine", "y", 0.55, 2.2), o("hips", "py", 0.05, 4.4, 0, 0, true)] },
+  { id: "shield_block", name: "Shield Block Guard", rig: "human", cat: "Combat", osc: [o("lUpperArm", "x", 0.08, 1.2, -1.4), o("lLowerArm", "y", 0, 0, -1.2), o("rUpperArm", "x", 0.15, 1.2, -0.5), o("spine", "x", 0, 0, 0.25), o("lUpperLeg", "x", 0, 0, -0.45), o("rUpperLeg", "x", 0, 0, 0.4), o("hips", "py", 0, 0, -0.15)] },
+  { id: "mace_smash", name: "Heavy Mace Smash", rig: "human", cat: "Combat", osc: [o("lUpperArm", "x", 1.3, 1.1, -1.2), o("rUpperArm", "x", 1.3, 1.1, -1.2), o("spine", "x", 0.45, 1.1, 0.15), o("hips", "py", 0.12, 1.1, -0.1, 0, true)] },
+  { id: "spear_thrust", name: "Spear Thrust", rig: "human", cat: "Combat", osc: [o("rUpperArm", "x", 0.9, 1.6, -1.0), o("lUpperArm", "x", 0.6, 1.6, -1.1), o("spine", "y", 0.35, 1.6), o("rUpperLeg", "x", 0.25, 1.6, 0.2)] },
+  { id: "war_cry", name: "Battle War Cry", rig: "human", cat: "Combat", osc: [o("lUpperArm", "z", 0.15, 3, 2.4), o("rUpperArm", "z", 0.15, 3, -2.4), o("spine", "x", 0.05, 3, -0.25), o("head", "x", 0.08, 3, -0.35)] },
+  { id: "chariot_stance", name: "Chariot Riding", rig: "human", cat: "Combat", osc: [o("lUpperArm", "x", 0.1, 2.5, -1.2), o("rUpperArm", "x", 0.1, 2.5, -1.2), o("lUpperLeg", "x", 0.08, 3, -0.35), o("rUpperLeg", "x", 0.08, 3, 0.25), o("hips", "py", 0.03, 4, -0.1, 0, true), o("spine", "x", 0.04, 4, 0.18)] },
+  { id: "horse_ride", name: "Horse Gallop Ride", rig: "human", cat: "Combat", osc: [o("lUpperLeg", "z", 0, 0, 0.45), o("rUpperLeg", "z", 0, 0, -0.45), o("lUpperLeg", "x", 0, 0, -0.9), o("rUpperLeg", "x", 0, 0, -0.9), o("hips", "py", 0.07, 2.6, -0.25, 0, true), o("lUpperArm", "x", 0.15, 2.6, -1.1), o("rUpperArm", "x", 0.15, 2.6, -1.1)] },
+  { id: "dodge_roll", name: "Combat Dodge", rig: "human", cat: "Combat", osc: [o("spine", "z", 0.4, 1.5), o("hips", "py", 0.12, 1.5, -0.2, 0, true), o("lUpperArm", "z", 0.4, 1.5, 0.9), o("rUpperArm", "z", 0.4, 1.5, -0.9)] },
+  { id: "sword_salute", name: "Warrior Salute", rig: "human", cat: "Combat", osc: [o("rUpperArm", "x", 0.15, 0.6, -1.6), o("rLowerArm", "x", 0.1, 0.6, -1.1), o("head", "x", 0.08, 0.6, 0.15), o("spine", "x", 0.04, 0.6, 0.1)] },
+  { id: "fall_defeat", name: "Dramatic Fall", rig: "human", cat: "Combat", osc: [o("spine", "x", 0, 0, 0.9), o("hips", "py", 0, 0, -0.55), o("lUpperLeg", "x", 0, 0, -1.2), o("rUpperLeg", "x", 0, 0, -1.0), o("lUpperArm", "z", 0, 0, 1.4), o("rUpperArm", "z", 0, 0, -1.4)] },
+  // Royal & Storytelling
+  { id: "namaste", name: "Royal Namaste", rig: "human", cat: "Royal", osc: [o("lUpperArm", "x", 0, 0, -1.3), o("rUpperArm", "x", 0, 0, -1.3), o("lLowerArm", "x", 0, 0, -1.7), o("rLowerArm", "x", 0, 0, -1.7), o("spine", "x", 0.06, 0.5, 0.14), o("head", "x", 0.08, 0.5, 0.22)] },
+  { id: "blessing", name: "Divine Blessing", rig: "human", cat: "Royal", osc: [o("rUpperArm", "x", 0.06, 0.5, -1.45), o("rLowerArm", "x", 0.06, 0.5, -0.8), o("lUpperArm", "z", 0.05, 0.5, 0.25), o("head", "y", 0.1, 0.3)] },
+  { id: "throne_sit", name: "Royal Throne Sit", rig: "human", cat: "Royal", osc: [o("lUpperLeg", "x", 0, 0, -1.45), o("rUpperLeg", "x", 0, 0, -1.45), o("lLowerLeg", "x", 0, 0, 1.45), o("rLowerLeg", "x", 0, 0, 1.45), o("hips", "py", 0, 0, -0.45), o("rUpperArm", "x", 0.08, 0.4, -0.7), o("head", "y", 0.14, 0.3)] },
+  { id: "royal_command", name: "King Command", rig: "human", cat: "Royal", osc: [o("rUpperArm", "x", 0.25, 0.8, -1.55), o("rLowerArm", "x", 0.15, 0.8, -0.2), o("spine", "x", 0.06, 0.8, -0.08), o("head", "y", 0.15, 0.5)] },
+  { id: "royal_walk", name: "Royal Procession", rig: "human", cat: "Royal", osc: [o("lUpperLeg", "x", 0.38, 0.75), o("rUpperLeg", "x", 0.38, 0.75, 0, P), o("lUpperArm", "x", 0.2, 0.75, 0, P), o("rUpperArm", "x", 0.2, 0.75), o("spine", "x", 0, 0, -0.06), o("hips", "py", 0.015, 1.5, 0, 0, true)] },
+  { id: "speech_debate", name: "Dramatic Speech", rig: "human", cat: "Royal", osc: [o("rUpperArm", "x", 0.35, 1.2, -1.1), o("lUpperArm", "x", 0.35, 1.2, -0.9, P), o("rLowerArm", "x", 0.4, 1.2, -0.7), o("lLowerArm", "x", 0.4, 1.2, -0.7, P), o("spine", "y", 0.18, 0.8), o("head", "y", 0.2, 0.7)] },
+  { id: "council_think", name: "Strategist Think", rig: "human", cat: "Royal", osc: [o("rUpperArm", "x", 0, 0, -1.65), o("rLowerArm", "x", 0, 0, -1.9), o("lUpperArm", "x", 0, 0, -0.7), o("head", "y", 0.18, 0.35), o("spine", "y", 0.1, 0.2)] },
+  { id: "meditate", name: "Sage Meditate", rig: "human", cat: "Royal", osc: [o("lUpperLeg", "x", 0, 0, -1.4), o("rUpperLeg", "x", 0, 0, -1.4), o("lUpperLeg", "z", 0, 0, 0.6), o("rUpperLeg", "z", 0, 0, -0.6), o("lLowerLeg", "x", 0, 0, 1.9), o("rLowerLeg", "x", 0, 0, 1.9), o("hips", "py", 0.015, 0.3, -0.55), o("lUpperArm", "x", 0, 0, -0.6), o("rUpperArm", "x", 0, 0, -0.6)] },
+  { id: "oath_pledge", name: "Sacred Oath", rig: "human", cat: "Royal", osc: [o("rUpperArm", "x", 0.1, 0.5, -2.1), o("lUpperArm", "x", 0, 0, -0.5), o("spine", "x", 0, 0, -0.08), o("head", "x", 0.05, 0.5, -0.15)] },
+  // More Sports, Parkour & Dance
+  { id: "sprint", name: "Sprint Dash", rig: "human", cat: "Basic", osc: [o("lUpperLeg", "x", 1.15, 2.2), o("rUpperLeg", "x", 1.15, 2.2, 0, P), o("lUpperArm", "x", 1.0, 2.2, 0, P), o("rUpperArm", "x", 1.0, 2.2), o("spine", "x", 0, 0, 0.35), o("hips", "py", 0.08, 4.4, 0, 0, true)] },
+  { id: "jog", name: "Light Jog", rig: "human", cat: "Basic", osc: [o("lUpperLeg", "x", 0.65, 1.3), o("rUpperLeg", "x", 0.65, 1.3, 0, P), o("lUpperArm", "x", 0.55, 1.3, 0, P), o("rUpperArm", "x", 0.55, 1.3), o("hips", "py", 0.04, 2.6, 0, 0, true)] },
+  { id: "moonwalk", name: "Moonwalk", rig: "human", cat: "Dance", osc: [o("lUpperLeg", "x", 0.45, 1.2), o("rUpperLeg", "x", 0.45, 1.2, 0, P), o("spine", "x", 0, 0, -0.12), o("head", "x", 0.12, 2.4), o("rUpperArm", "x", 0, 0, -0.5)] },
+  { id: "breakdance", name: "Breakdance", rig: "human", cat: "Dance", osc: [o("hips", "y", 2.4, 1.2), o("lUpperArm", "z", 0.9, 1.8, 1.2), o("rUpperArm", "z", 0.9, 1.8, -1.2, P), o("lUpperLeg", "x", 0.7, 2.2), o("rUpperLeg", "x", 0.7, 2.2, 0, P), o("hips", "py", 0.12, 2.4, 0, 0, true)] },
+  { id: "bhangra", name: "Folk Celebration", rig: "human", cat: "Dance", osc: [o("lUpperArm", "z", 0.4, 2, 2.2), o("rUpperArm", "z", 0.4, 2, -2.2, P), o("lUpperLeg", "x", 0.5, 2), o("rUpperLeg", "x", 0.5, 2, 0, P), o("hips", "py", 0.09, 4, 0, 0, true), o("spine", "z", 0.12, 2)] },
+  { id: "swim", name: "Swim Stroke", rig: "human", cat: "Sports", osc: [o("lUpperArm", "x", 1.4, 1.4), o("rUpperArm", "x", 1.4, 1.4, 0, P), o("lUpperLeg", "x", 0.35, 2.8), o("rUpperLeg", "x", 0.35, 2.8, 0, P), o("spine", "x", 0, 0, 1.2)] },
+  { id: "climb", name: "Climb Ladder", rig: "human", cat: "Action", osc: [o("lUpperArm", "x", 0.8, 1.2, -1.6), o("rUpperArm", "x", 0.8, 1.2, -1.6, P), o("lUpperLeg", "x", 0.6, 1.2, -0.5, P), o("rUpperLeg", "x", 0.6, 1.2, -0.5), o("hips", "py", 0.04, 2.4, 0, 0, true)] },
+  { id: "fly_hero", name: "Sky Flight", rig: "human", cat: "Action", osc: [o("rUpperArm", "x", 0, 0, -2.9), o("lUpperArm", "z", 0, 0, 0.3), o("spine", "x", 0, 0, 0.75), o("head", "x", 0, 0, -0.55), o("hips", "py", 0.12, 1.2, 0.3, 0, true)] },
+  { id: "backflip_prep", name: "Acrobatic Leap", rig: "human", cat: "Action", osc: [o("hips", "py", 0.45, 0.9, 0, 0, true), o("lUpperArm", "x", 1.2, 0.9, -1.2), o("rUpperArm", "x", 1.2, 0.9, -1.2), o("lUpperLeg", "x", 0.7, 0.9, -0.4), o("rUpperLeg", "x", 0.7, 0.9, -0.4)] },
+  { id: "look_around", name: "Look Around", rig: "human", cat: "Emote", osc: [o("head", "y", 0.65, 0.45), o("spine", "y", 0.18, 0.45)] },
+  { id: "shock_gasp", name: "Shocked Gasp", rig: "human", cat: "Emote", osc: [o("lUpperArm", "x", 0.1, 2, -1.5), o("rUpperArm", "x", 0.1, 2, -1.5), o("lLowerArm", "x", 0, 0, -1.8), o("rLowerArm", "x", 0, 0, -1.8), o("spine", "x", 0, 0, -0.18), o("hips", "py", 0.05, 1.5, 0, 0, true)] },
+  { id: "facepalm", name: "Facepalm", rig: "human", cat: "Emote", osc: [o("rUpperArm", "x", 0, 0, -1.7), o("rLowerArm", "x", 0, 0, -2.0), o("head", "x", 0.1, 0.6, 0.25), o("head", "z", 0.12, 0.8)] },
+  { id: "thumbs_up", name: "Thumbs Up", rig: "human", cat: "Emote", osc: [o("rUpperArm", "x", 0.08, 0.8, -1.2), o("rLowerArm", "x", 0.08, 0.8, -0.8), o("head", "x", 0.12, 1.2)] },
 ];
 
 const QUAD: MotionAction[] = [
@@ -147,6 +189,53 @@ export const ACTION_CATEGORIES = Array.from(new Set(ACTIONS.map((a) => a.cat)));
 export function motionVariantCount() {
   const perAction = STYLES.length * INTENSITIES.length * SPEEDS.length * 2 * VARIANTS;
   return ACTIONS.length * perAction;
+}
+
+export interface MotionPreset {
+  key: string;
+  actionId: string;
+  label: string;
+  baseName: string;
+  rig: RigType;
+  cat: string;
+  style: string;
+  intensity: number;
+  speed: number;
+  mirror: boolean;
+}
+
+/**
+ * Generates 1,000+ concrete, searchable pre-loaded action & movement presets
+ * across base actions, motion styles, speeds, and mirrored variants.
+ */
+export function buildMotionPresets(rig?: RigType): MotionPreset[] {
+  const baseList = rig ? actionsForRig(rig) : ACTIONS;
+  const presets: MotionPreset[] = [];
+  const speedChoices = [
+    { v: 1, tag: "" },
+    { v: 1.5, tag: " · Fast" },
+    { v: 0.75, tag: " · Slow" },
+  ];
+
+  for (const a of baseList) {
+    for (const st of STYLES) {
+      for (const sp of speedChoices) {
+        presets.push({
+          key: `${a.id}__${st.id}__${sp.v}`,
+          actionId: a.id,
+          label: `${st.id === "normal" ? "" : `${st.name} `}${a.name}${sp.tag}`,
+          baseName: a.name,
+          rig: a.rig,
+          cat: a.cat,
+          style: st.id,
+          intensity: 1,
+          speed: sp.v,
+          mirror: false,
+        });
+      }
+    }
+  }
+  return presets;
 }
 
 export interface PoseOut {
