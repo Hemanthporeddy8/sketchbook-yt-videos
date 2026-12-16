@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { useStudioDirector } from "../mocaplab/studioDirectorStore";
 import { uid } from "../lib/util";
 import { evaluateCameraAt, evaluatePuppetAt } from "./mathAndPhysics";
 import { PUPPET_TEMPLATES } from "./puppetRenderer";
@@ -417,34 +418,41 @@ export const useStudioPro2D = create<Studio2DState>()(
 export function exportStudio2DVideo(name: string): string | null {
   const st = useStudioPro2D.getState();
   if (!studio2dCanvas) return "Studio 2D canvas is not ready yet.";
+  if (typeof MediaRecorder === "undefined") return "Video export needs Chrome or Edge.";
   if (st.rec === "recording") return null;
 
   try {
     const stream = studio2dCanvas.captureStream(st.fps);
-    const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
-      ? "video/webm;codecs=vp9"
-      : "video/webm";
-    const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+    const types = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    const mime = types.find((t) => MediaRecorder.isTypeSupported(t)) ?? "";
+    const mr = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 6_000_000 });
     const chunks: BlobPart[] = [];
     mr.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data);
     };
     mr.onstop = () => {
-      const blob = new Blob(chunks, { type: mime });
+      const blob = new Blob(chunks, { type: mime || "video/webm" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `${(name || "studio-2d").replace(/[^\w-]+/g, "_")}.webm`;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      useStudioPro2D.getState().setRec("done", "Exported Studio 2D WebM!");
-      setTimeout(() => useStudioPro2D.getState().setRec("idle", ""), 3000);
+      useStudioDirector.getState().addTake({
+        title: `${name || "Studio 2D"} (${st.duration}s)`,
+        url,
+        styleLabel: "Studio · 2D",
+        ratio: st.aspect === "9:16" ? "9:16" : "16:9",
+        durationSec: Math.max(1, Math.round(st.duration)),
+      });
+      stream.getTracks().forEach((t) => t.stop());
+      useStudioPro2D.getState().setRec("done", "Saved + sent to Video Editor!");
+      setTimeout(() => useStudioPro2D.getState().setRec("idle", ""), 4000);
     };
 
     st.setRec("recording", "Rendering Studio 2D...");
     st.setTime(0);
     st.setPlaying(true);
-    mr.start();
+    mr.start(250);
 
     const endMs = Math.max(2000, st.duration * 1000);
     window.setTimeout(() => {

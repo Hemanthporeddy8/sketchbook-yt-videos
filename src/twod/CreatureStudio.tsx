@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { uid } from "../lib/util";
-import { X, Sparkles, RotateCcw, Play, Pause, Trash2, Check, Pencil, Eraser } from "lucide-react";
+import { X, Sparkles, RotateCcw, Play, Pause, Check, Pencil, Eraser } from "lucide-react";
 import type { Actor2D, CreatureData, CreatureTag } from "./types2d";
 import { useStudio2d } from "./store2d";
 
@@ -312,7 +312,6 @@ const PALETTE = [
 ];
 
 export function CreatureStudio({ onClose }: CreatureStudioProps) {
-  const addActor = useStudio2d((s) => s.addActor);
   const addClip = useStudio2d((s) => s.addClip);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -490,30 +489,22 @@ export function CreatureStudio({ onClose }: CreatureStudioProps) {
       creature: creatureData,
     };
 
-    addActor(newActor);
+    useStudio2d.getState().addCustomActor(newActor);
 
     // Add default initial walk & action clips to timeline
     addClip({
-      id: uid(),
       actorId: newActorId,
       kind: "walk",
       start: 0,
       duration: 3.5,
-      x1: 200,
-      x2: 550,
-      y: 0,
-      facing: 1,
+      toX: 550,
     });
 
     addClip({
-      id: uid(),
       actorId: newActorId,
-      kind: "action",
+      kind: "act",
       start: 3.5,
       duration: 3.0,
-      x: 550,
-      y: 0,
-      facing: 1,
       expression: "happy",
       stance: "stand",
       gesture: "wave",

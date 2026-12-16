@@ -37,6 +37,7 @@ export interface Appearance {
   dress: boolean;
   dressColor: string;
   outfit?: number; // 0 separates, 1 classic dress, 2 royal gown, 3 cute frock, 4 suit & tie, 5 hoodie, 6 kimono, 7 kurta/tunic, 8 superhero/armor, 9 doctor coat, 10 sports jersey
+  outfitColor?: string; // primary outfit color override
   accentColor?: string; // secondary accent color for trims, lapels, sash, tie
   bottomCut?: number; // 0 standard trousers, 1 shorts, 2 belted jeans, 3 pleated skirt
   glasses?: number; // 0 none, 1 round spectacles, 2 cool sunglasses, 3 square frames

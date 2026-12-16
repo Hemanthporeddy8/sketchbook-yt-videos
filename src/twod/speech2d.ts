@@ -19,7 +19,6 @@ export interface VoiceOptions {
 
 const retainedUtterances = new Set<SpeechSynthesisUtterance>();
 let speakingActive = false;
-let speakingStartTime = 0;
 
 // Listen for browser voices list loading (Chromium loads voices asynchronously)
 if (typeof window !== "undefined" && window.speechSynthesis) {
@@ -45,10 +44,18 @@ export function stopSpeaking() {
   speakingActive = false;
 }
 
-/** Returns available voices in the user's browser */
+/** Returns available voices in the user's browser (deduplicated by voiceURI/name) */
 export function getSystemVoices(): SpeechSynthesisVoice[] {
   if (typeof window === "undefined" || !window.speechSynthesis) return [];
-  return window.speechSynthesis.getVoices();
+  const seen = new Set<string>();
+  const unique: SpeechSynthesisVoice[] = [];
+  for (const v of window.speechSynthesis.getVoices()) {
+    const id = v.voiceURI || v.name;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    unique.push(v);
+  }
+  return unique;
 }
 
 /** Returns dynamic vocal emotion tuning for a facial expression */
@@ -217,7 +224,6 @@ export function speakBrowser(
 
   u.onstart = () => {
     speakingActive = true;
-    speakingStartTime = performance.now();
   };
   u.onend = () => {
     speakingActive = false;
@@ -329,7 +335,6 @@ export async function generateSpeechAudioTake(
 
   for (let i = 0; i < totalSamples; i++) {
     const t = i / sampleRate;
-    const syllIndex = Math.floor(t / syllableDur);
     const syllProgress = (t % syllableDur) / syllableDur;
 
     // Amplitude envelope for syllable (attack, decay, rest gap)

@@ -13,6 +13,9 @@ import { MenuBar, StatusBar, ToolStrip } from "./sandbox/Chrome";
 import { Studio2D } from "./twod/Studio2D";
 import { AutoDraftStudio } from "./autodraft/AutoDraftStudio";
 import { Studio2DWorkspace } from "./studio2d/Studio2DWorkspace";
+import { MocapShowcase } from "./mocaplab/MocapShowcase";
+import { DirectorStageWorkspace } from "./mocaplab/StudioWorkspaces";
+import { VideoEditorWorkspace } from "./mocaplab/VideoEditorWorkspace";
 import { DisplayScreen } from "./ui/DisplayScreen";
 import { roomSync } from "./sync/roomSync";
 
@@ -43,7 +46,15 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#07080c] text-slate-200">
       <Header />
 
-      {mode === "2d" ? (
+      {mode === "live3d" ? (
+        <DirectorStageWorkspace stageKind="3d" />
+      ) : mode === "live2d" ? (
+        <DirectorStageWorkspace stageKind="2d" />
+      ) : mode === "editor" ? (
+        <VideoEditorWorkspace />
+      ) : mode === "mocaplab" ? (
+        <MocapShowcase />
+      ) : mode === "2d" ? (
         <Studio2D />
       ) : mode === "autodraft" ? (
         <AutoDraftStudio />
@@ -74,7 +85,7 @@ export default function App() {
   );
 }
 
-/** Film-only shortcuts. The sandbox and 2D studio have their own controls. */
+/** Film-only shortcuts. Live 3D/2D, Sandbox, and 2D studios have their own controls. */
 function useFilmShortcuts(active: boolean) {
   useEffect(() => {
     if (!active) return;

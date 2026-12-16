@@ -1,7 +1,9 @@
 import { runtime } from "../three/runtime";
 import { useSandbox } from "./sandboxStore";
+import { useStudioDirector } from "../mocaplab/studioDirectorStore";
 
 let rec: MediaRecorder | null = null;
+let recStartMs = 0;
 
 const slug = (s: string) =>
   s
@@ -25,6 +27,7 @@ export function toggleSandboxRec(name: string): string | null {
   const stream = canvas.captureStream(30);
   const chunks: Blob[] = [];
   const r = new MediaRecorder(stream, { mimeType: mimeType || undefined, videoBitsPerSecond: 10_000_000 });
+  recStartMs = performance.now();
   r.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
   };
@@ -32,19 +35,26 @@ export function toggleSandboxRec(name: string): string | null {
     const isMp4 = mimeType.startsWith("video/mp4");
     const blob = new Blob(chunks, { type: isMp4 ? "video/mp4" : "video/webm" });
     const url = URL.createObjectURL(blob);
+    const dur = Math.max(1, Math.round((performance.now() - recStartMs) / 1000));
     const a = document.createElement("a");
     a.href = url;
     a.download = `${slug(name)}-sandbox.${isMp4 ? "mp4" : "webm"}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    useStudioDirector.getState().addTake({
+      title: `${name || "Sandbox 3D"} (${dur}s)`,
+      url,
+      styleLabel: "Sandbox · 3D",
+      ratio: "16:9",
+      durationSec: dur,
+    });
     stream.getTracks().forEach((t) => t.stop());
     rec = null;
-    useSandbox.getState().setRec("done", "Recording saved");
+    useSandbox.getState().setRec("done", "Saved + sent to Video Editor");
     setTimeout(() => {
       if (useSandbox.getState().recState === "done") useSandbox.getState().setRec("idle", "");
-    }, 4000);
+    }, 4500);
   };
   rec = r;
   r.start(250);

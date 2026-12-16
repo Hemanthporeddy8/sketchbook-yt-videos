@@ -298,25 +298,57 @@ function loop() {
   raf = requestAnimationFrame(loop);
 }
 
+let sessionToken = 0;
+
 export async function startWebcam(el: HTMLVideoElement) {
   stopSource();
-  await ensureModels();
-  stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" }, audio: false });
-  video = el;
-  el.srcObject = stream;
-  el.muted = true;
-  await el.play();
-  mode = "webcam";
-  running = true;
-  liveRig.baseline = -1;
-  useMocapUI.setState({ source: "webcam", error: null, status: "Webcam live — stand back so your full body is visible", videoName: "" });
-  fpsT = performance.now();
-  loop();
+  const myToken = ++sessionToken;
+  useMocapUI.setState({ source: "webcam", error: null, status: "Requesting webcam permission…", videoName: "" });
+
+  try {
+    const acquired = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false,
+    }).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
+
+    if (myToken !== sessionToken) {
+      acquired.getTracks().forEach((t) => {
+        t.enabled = false;
+        t.stop();
+      });
+      return;
+    }
+
+    stream = acquired;
+    video = el;
+    el.srcObject = stream;
+    el.muted = true;
+    await el.play().catch(() => {});
+
+    await ensureModels();
+    if (myToken !== sessionToken) {
+      stopSource();
+      return;
+    }
+
+    mode = "webcam";
+    running = true;
+    liveRig.baseline = -1;
+    useMocapUI.setState({ source: "webcam", error: null, status: "Webcam live — stand back so your full body is visible", videoName: "" });
+    fpsT = performance.now();
+    loop();
+  } catch (err) {
+    stopSource();
+    const msg = err instanceof Error ? err.message : "Could not access webcam";
+    useMocapUI.setState({ source: "off", error: msg, status: "Webcam unavailable — allow camera permission or upload a video" });
+  }
 }
 
 export async function startVideoFile(el: HTMLVideoElement, file: File, ended?: () => void) {
   stopSource();
+  const myToken = ++sessionToken;
   await ensureModels();
+  if (myToken !== sessionToken) return;
   el.srcObject = null;
   el.src = URL.createObjectURL(file);
   el.muted = true;
@@ -336,18 +368,38 @@ export async function startVideoFile(el: HTMLVideoElement, file: File, ended?: (
 }
 
 export function stopSource() {
+  sessionToken++;
   running = false;
   cancelAnimationFrame(raf);
   if (stream) {
-    stream.getTracks().forEach((t) => t.stop());
+    stream.getTracks().forEach((t) => {
+      t.enabled = false;
+      t.stop();
+    });
     stream = null;
   }
   if (video) {
-    video.pause();
+    try {
+      video.pause();
+    } catch {
+      // ignore
+    }
     if (mode === "video") {
       video.onended = null;
     }
-    if (video.srcObject) video.srcObject = null;
+    const attached = video.srcObject as MediaStream | null;
+    if (attached && typeof attached.getTracks === "function") {
+      attached.getTracks().forEach((t) => {
+        t.enabled = false;
+        t.stop();
+      });
+    }
+    video.srcObject = null;
+    try {
+      video.load();
+    } catch {
+      // ignore
+    }
   }
   video = null;
   onEnded = null;

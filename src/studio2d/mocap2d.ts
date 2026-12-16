@@ -46,15 +46,28 @@ export function getMocapPreviewVideo() {
   return videoEl;
 }
 
+let studio2dSessionToken = 0;
+
 export async function startMocap2D(options: { webcam: boolean; mic: boolean }) {
   stopMocap2D();
+  const myToken = ++studio2dSessionToken;
   useMocap2D.setState({ loading: true, error: null });
 
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: options.webcam ? { width: 640, height: 480, facingMode: "user" } : false,
+    const acquired = await navigator.mediaDevices.getUserMedia({
+      video: options.webcam ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } : false,
       audio: options.mic,
     });
+
+    if (myToken !== studio2dSessionToken) {
+      acquired.getTracks().forEach((t) => {
+        t.enabled = false;
+        t.stop();
+      });
+      return;
+    }
+
+    stream = acquired;
 
     if (options.mic) {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -71,8 +84,12 @@ export async function startMocap2D(options: { webcam: boolean; mic: boolean }) {
       videoEl.srcObject = stream;
       videoEl.playsInline = true;
       videoEl.muted = true;
-      await videoEl.play();
+      await videoEl.play().catch(() => {});
       await ensureModels();
+      if (myToken !== studio2dSessionToken) {
+        stopMocap2D();
+        return;
+      }
     }
 
     useMocap2D.setState({
@@ -188,16 +205,30 @@ export async function startMocap2D(options: { webcam: boolean; mic: boolean }) {
 }
 
 export function stopMocap2D() {
+  studio2dSessionToken++;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
   }
   if (stream) {
-    stream.getTracks().forEach((t) => t.stop());
+    stream.getTracks().forEach((t) => {
+      t.enabled = false;
+      t.stop();
+    });
     stream = null;
   }
   if (videoEl) {
+    try {
+      videoEl.pause();
+    } catch {
+      // ignore
+    }
     videoEl.srcObject = null;
+    try {
+      videoEl.load();
+    } catch {
+      // ignore
+    }
     videoEl = null;
   }
   if (audioCtx) {

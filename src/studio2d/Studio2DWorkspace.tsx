@@ -1395,6 +1395,12 @@ function Studio2DTimeline({ selectedPuppetId }: { selectedPuppetId: string | nul
   const reset = useStudioPro2D((s) => s.reset);
 
   const [ease, setEase] = useState<EaseMode>("easeInOut");
+  const [confirmReset, setConfirmReset] = useState(false);
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = window.setTimeout(() => setConfirmReset(false), 3500);
+    return () => window.clearTimeout(t);
+  }, [confirmReset]);
   const pxPerSec = 95;
   const selPuppet = puppets.find((p) => p.id === selectedPuppetId) ?? puppets[0] ?? null;
   const curFrame = Math.round(time * fps);
@@ -1499,12 +1505,23 @@ function Studio2DTimeline({ selectedPuppetId }: { selectedPuppetId: string | nul
           </button>
           <button
             onClick={() => {
-              if (confirm("Reset Studio 2D back to the demo scene?")) reset();
+              if (!confirmReset) {
+                setConfirmReset(true);
+                return;
+              }
+              setConfirmReset(false);
+              reset();
             }}
-            className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+            className={cn(
+              "flex items-center gap-1 rounded px-1.5 py-1.5 text-[11px] font-bold transition",
+              confirmReset
+                ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/50"
+                : "text-slate-400 hover:bg-white/10 hover:text-white",
+            )}
             title="Reset Studio 2D"
           >
             <RotateCcw className="h-3.5 w-3.5" />
+            {confirmReset && <span>Confirm?</span>}
           </button>
           <button
             onClick={() => exportStudio2DVideo("studio-2d")}

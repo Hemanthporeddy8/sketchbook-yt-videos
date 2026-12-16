@@ -1,8 +1,8 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
-import { X, Upload, Sparkles, Box, Layers, Grid3X3, RotateCw, Check } from "lucide-react";
+import { X, Upload, Sparkles, Box, Layers, Grid3X3, RotateCw } from "lucide-react";
 import { convertImageTo3D, type ImageTo3DMode } from "./imageTo3D";
 import { useStore } from "../store";
 
@@ -89,7 +89,7 @@ export function ImageTo3DModal({ onClose }: ImageTo3DModalProps) {
   const [depth, setDepth] = useState<number>(0.28);
   const [bevel, setBevel] = useState<number>(0.025);
   const [resolution, setResolution] = useState<number>(64);
-  const [baseColor, setBaseColor] = useState<string>("#334155");
+  const baseColor = "#334155";
 
   const [previewMesh, setPreviewMesh] = useState<THREE.Mesh | THREE.Group | null>(null);
   const [loading, setLoading] = useState(false);

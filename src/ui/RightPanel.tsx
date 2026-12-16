@@ -330,8 +330,8 @@ function CharacterEditor({ ch }: { ch: SceneCharacter }) {
               className="w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-violet-400 truncate"
             >
               <option value="">(Auto: Best Matching Neural Voice)</option>
-              {getSystemVoices().map((v) => (
-                <option key={v.voiceURI || v.name} value={v.voiceURI || v.name}>
+              {getSystemVoices().map((v, i) => (
+                <option key={`${v.voiceURI || v.name}-${i}`} value={v.voiceURI || v.name}>
                   {v.name} ({v.lang})
                 </option>
               ))}

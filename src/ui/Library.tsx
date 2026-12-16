@@ -14,18 +14,20 @@ export function Library() {
   const [sub, setSub] = useState<"characters" | "motions">("characters");
   const [imgModalOpen, setImgModalOpen] = useState(false);
   const [glbLoading, setGlbLoading] = useState(false);
+  const [glbError, setGlbError] = useState<string | null>(null);
   const glbInputRef = useRef<HTMLInputElement>(null);
   const addGlbModel = useStore((s) => s.addGlbModel);
   const addExplainerProp = useStore((s) => s.addExplainerProp);
 
   const handleGlbPick = async (file: File) => {
     setGlbLoading(true);
+    setGlbError(null);
     try {
       const { id, name } = await importGlbFile(file);
       addGlbModel({ glbId: id, name });
     } catch (err) {
       console.error("GLB import error:", err);
-      alert("Could not load .glb/.gltf model. Make sure it is a valid binary .glb or self-contained .gltf.");
+      setGlbError("Could not load .glb/.gltf model. Use a valid binary .glb or self-contained .gltf.");
     } finally {
       setGlbLoading(false);
     }
@@ -51,6 +53,11 @@ export function Library() {
           <Upload className="h-3.5 w-3.5 text-amber-300" />
           <span>{glbLoading ? "Loading 3D Model..." : "Import .GLB / .GLTF 3D Model"}</span>
         </button>
+        {glbError && (
+          <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-1.5 text-[10px] text-rose-200">
+            {glbError}
+          </div>
+        )}
         <input
           ref={glbInputRef}
           type="file"

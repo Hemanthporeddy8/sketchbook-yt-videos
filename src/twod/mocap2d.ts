@@ -83,39 +83,79 @@ function mocapLoop() {
   rafId = requestAnimationFrame(mocapLoop);
 }
 
+let session2dToken = 0;
+
 export async function startMocap2D(el: HTMLVideoElement): Promise<boolean> {
   stopMocap2D();
+  const myToken = ++session2dToken;
   try {
-    await ensureModels();
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, facingMode: "user" },
+    const acquired = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
       audio: false,
-    });
+    }).catch(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }));
+
+    if (myToken !== session2dToken) {
+      acquired.getTracks().forEach((t) => {
+        t.enabled = false;
+        t.stop();
+      });
+      return false;
+    }
+
+    stream = acquired;
     videoEl = el;
     el.srcObject = stream;
     el.muted = true;
-    await el.play();
+    await el.play().catch(() => {});
+
+    await ensureModels();
+    if (myToken !== session2dToken) {
+      stopMocap2D();
+      return false;
+    }
+
     running = true;
     liveMocap2D.active = true;
     lastVideoTime = -1;
     mocapLoop();
     return true;
   } catch (err) {
+    stopMocap2D();
     console.warn("Could not start face mocap webcam:", err);
     return false;
   }
 }
 
 export function stopMocap2D() {
+  session2dToken++;
   running = false;
   cancelAnimationFrame(rafId);
   if (stream) {
-    stream.getTracks().forEach((t) => t.stop());
+    stream.getTracks().forEach((t) => {
+      t.enabled = false;
+      t.stop();
+    });
     stream = null;
   }
   if (videoEl) {
-    videoEl.pause();
-    if (videoEl.srcObject) videoEl.srcObject = null;
+    try {
+      videoEl.pause();
+    } catch {
+      // ignore
+    }
+    const attached = videoEl.srcObject as MediaStream | null;
+    if (attached && typeof attached.getTracks === "function") {
+      attached.getTracks().forEach((t) => {
+        t.enabled = false;
+        t.stop();
+      });
+    }
+    videoEl.srcObject = null;
+    try {
+      videoEl.load();
+    } catch {
+      // ignore
+    }
     videoEl = null;
   }
   liveMocap2D.active = false;

@@ -555,7 +555,7 @@ function FigureHuman({ actor, rf, d }: { actor: Actor2D; rf: RefFn; d: FigDom })
 /* Animals                                                           */
 /* ---------------------------------------------------------------- */
 
-function animalTailArt(sp: Species, body: string, belly: string) {
+function animalTailArt(sp: Species, body: string, _belly: string) {
   if (sp === "bird") {
     return <path d="M 0 0 C -12 -6 -28 -14 -34 -6 C -38 0 -24 6 0 2 Z" fill={body} filter="brightness(0.9)" />;
   }
@@ -936,8 +936,6 @@ function FigureAnimal({ actor, rf, d }: { actor: Actor2D; rf: RefFn; d: FigDom }
 /* ---------------------------------------------------------------- */
 
 function applyFace(d: FigDom, s: NonNullable<ActorFrame["face"]>) {
-  const L = Math.max(s.blinkL, s.blinkR);
-
   if (isAnimal(d.species)) {
     const headX = 46;
     const headY = -86;

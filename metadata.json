@@ -1,0 +1,8 @@
+{
+  "name": "PixelStage — 3D Animation & YouTube Studio",
+  "description": "Live camera and video motion capture animation studio for YouTube Shorts, comedy skits, and 3D/2D filmmaking.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

@@ -1,6 +1,7 @@
 import { clock2d, dimsOf, projectDuration } from "./anim2d";
 import { useStudio2d } from "./store2d";
 import type { Aspect2D, AudioClip2D, CameraClip2D, Clip2D } from "./types2d";
+import { useStudioDirector } from "../mocaplab/studioDirectorStore";
 
 /*
  * Exports a 2D SVG stage as a WebM video with synchronized audio.
@@ -100,7 +101,7 @@ export function exportSvgTimeline(name: string, suffix: string, adapter: ExportS
       }
     }
 
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    const rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 8_000_000 });
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => {
       if (e.data.size) chunks.push(e.data);
@@ -142,16 +143,22 @@ export function exportSvgTimeline(name: string, suffix: string, adapter: ExportS
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      useStudioDirector.getState().addTake({
+        title: `${name || (suffix === "autodraft" ? "AutoDraft 2D" : "2D Flat")} (${dur.toFixed(1)}s)`,
+        url,
+        styleLabel: suffix === "autodraft" ? "AutoDraft · 2D" : "2D · flat",
+        ratio: adapter.aspect === "9:16" ? "9:16" : "16:9",
+        durationSec: Math.max(1, Math.round(dur)),
+      });
       stream.getTracks().forEach((t) => t.stop());
       try {
         audioCtx?.close();
       } catch {}
       adapter.setLoop(prevLoop);
-      adapter.setRec("done", "Video saved");
+      adapter.setRec("done", "Saved + sent to Video Editor");
       setTimeout(() => {
         if (adapter.getRec() === "done") adapter.setRec("idle", "");
-      }, 4000);
+      }, 4500);
     };
 
     adapter.onClockReset?.();
@@ -162,7 +169,7 @@ export function exportSvgTimeline(name: string, suffix: string, adapter: ExportS
     rec.start(250);
     window.setTimeout(() => {
       adapter.setPlaying(false);
-      rec.stop();
+      if (rec.state !== "inactive") rec.stop();
     }, (dur + 0.3) * 1000);
   };
 

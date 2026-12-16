@@ -114,6 +114,7 @@ interface State2D {
   recLabel: string;
 
   addActor: (appIndex: number, x?: number, species?: Species, customApp?: Appearance, customName?: string) => string;
+  addCustomActor: (actor: Actor2D) => string;
   addSceneClip: (c: Partial<SceneClip2D> & { start: number }) => string;
   patchSceneClip: (id: string, p: Partial<SceneClip2D>) => void;
   addAudioClip: (c: Partial<AudioClip2D> & { actorId: string; start: number; duration: number; audioUrl: string }) => string;
@@ -178,6 +179,11 @@ export const useStudio2d = create<State2D>()(
         };
         set((s) => ({ actors: [...s.actors, a], selected: { kind: "actor", id } }));
         return id;
+      },
+
+      addCustomActor: (actor) => {
+        set((s) => ({ actors: [...s.actors, actor], selected: { kind: "actor", id: actor.id } }));
+        return actor.id;
       },
       addCrowd: () => {
         const newActors: Actor2D[] = [];

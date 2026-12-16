@@ -1,6 +1,7 @@
 import { usePlayback } from "../playback";
 import { sceneEnd, useStore } from "../store";
 import { runtime } from "../three/runtime";
+import { useStudioDirector } from "../mocaplab/studioDirectorStore";
 
 const slug = (s: string) =>
   s
@@ -42,6 +43,8 @@ export function recordVideo(name: string): string | null {
   const rec = new MediaRecorder(stream, { mimeType: mimeType || undefined, videoBitsPerSecond: 10_000_000 });
   const chunks: Blob[] = [];
   const prevLoop = usePlayback.getState().loop;
+  const st = useStore.getState();
+  const total = Math.max(1, sceneEnd(st.clips, st.captions));
 
   rec.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
@@ -51,13 +54,19 @@ export function recordVideo(name: string): string | null {
     const blob = new Blob(chunks, { type: isMp4 ? "video/mp4" : "video/webm" });
     const url = URL.createObjectURL(blob);
     download(url, `${slug(name)}.${isMp4 ? "mp4" : "webm"}`);
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    useStudioDirector.getState().addTake({
+      title: `${name || "Film 3D"} (${total.toFixed(1)}s)`,
+      url,
+      styleLabel: "Film · 3D",
+      ratio: st.aspect === "9:16" ? "9:16" : "16:9",
+      durationSec: Math.max(1, Math.round(total)),
+    });
     stream.getTracks().forEach((t) => t.stop());
     unsub();
-    usePlayback.setState({ rec: "done", recLabel: "Video saved", playing: false, loop: prevLoop });
+    usePlayback.setState({ rec: "done", recLabel: "Saved + sent to Video Editor", playing: false, loop: prevLoop });
     setTimeout(() => {
       if (usePlayback.getState().rec === "done") usePlayback.setState({ rec: "idle", recLabel: "" });
-    }, 4000);
+    }, 4500);
   };
 
   // Stop recording as soon as the timeline reaches its end (PlaybackDriver pauses it).
@@ -65,8 +74,6 @@ export function recordVideo(name: string): string | null {
     if (rec.state === "recording" && !s.playing) rec.stop();
   });
 
-  const st = useStore.getState();
-  const total = sceneEnd(st.clips, st.captions);
   usePlayback.setState({ time: 0, playing: true, loop: false, rec: "recording", recLabel: `Recording ${total.toFixed(1)}s…` });
   rec.start(250);
   return null;

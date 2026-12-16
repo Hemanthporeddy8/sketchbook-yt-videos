@@ -1,12 +1,12 @@
 import { useMemo, useState, type ChangeEvent } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import { Copy, ImagePlus, Mic, Paintbrush, Play, Search, Trash2, Users, Palette, Sparkles, Wand2, X, Video } from "lucide-react";
+import { Copy, ImagePlus, Paintbrush, Play, Search, Trash2, Users, Palette, Sparkles, Wand2, X } from "lucide-react";
 import { useStudio2d, type Tab2D, DEFAULT_DRAFT } from "./store2d";
 import type { Appearance, Species, AudioClip2D, CameraClip2D, CamShot } from "./types2d";
 import {
   EXPRESSION_OPTIONS, ANIMAL_EXPRESSION_OPTIONS, GESTURE_OPTIONS, OBJECT_FAMILIES, OBJECT_PALETTES, OBJECT_VARIANTS,
   SCENE_KINDS, SCENE_PALETTES, DEFAULT_SCENE_PALETTE, SKIN_TONES, HAIR_COLORS, HAIR_STYLES, CLOTH, SHOE_COLORS, EYE_COLORS, BUILDS, HATS,
-  STANCE_OPTIONS, SPEED_OPTIONS, INTENSITY_OPTIONS, PHASE_OPTIONS, appearanceFromIndex, appearanceCombos, motionCombos, objectCombos,
+  STANCE_OPTIONS, SPEED_OPTIONS, INTENSITY_OPTIONS, PHASE_OPTIONS, appearanceFromIndex, motionCombos, objectCombos,
   sceneCombos, SPECIES_LIST, ANIMAL_STANCE_OPTIONS, OUTFIT_OPTIONS, BOTTOM_OPTIONS, GLASSES_OPTIONS, NECKWEAR_OPTIONS,
 } from "./gen2d";
 import { OBJECT_GROUND } from "./helptab";
@@ -1235,8 +1235,8 @@ function ActorEditor({ id }: { id: string }) {
               className="w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-violet-400 truncate"
             >
               <option value="">(Auto: Best Matching Neural Voice)</option>
-              {getSystemVoices().map((v) => (
-                <option key={v.voiceURI || v.name} value={v.voiceURI || v.name}>
+              {getSystemVoices().map((v, i) => (
+                <option key={`${v.voiceURI || v.name}-${i}`} value={v.voiceURI || v.name}>
                   {v.name} ({v.lang})
                 </option>
               ))}
@@ -1244,26 +1244,24 @@ function ActorEditor({ id }: { id: string }) {
           </Field>
         )}
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Pitch">
-            <Slider
-              value={actor.voicePitch ?? 1.0}
-              min={0.5}
-              max={2.0}
-              step={0.05}
-              onChange={(v) => patchActor(id, { voicePitch: v })}
-              format={(v) => `${v.toFixed(2)}×`}
-            />
-          </Field>
-          <Field label="Speed">
-            <Slider
-              value={actor.voiceRate ?? 1.0}
-              min={0.6}
-              max={1.6}
-              step={0.05}
-              onChange={(v) => patchActor(id, { voiceRate: v })}
-              format={(v) => `${v.toFixed(2)}×`}
-            />
-          </Field>
+          <Slider
+            label="Pitch"
+            value={actor.voicePitch ?? 1.0}
+            min={0.5}
+            max={2.0}
+            step={0.05}
+            onChange={(v) => patchActor(id, { voicePitch: v })}
+            format={(v) => `${v.toFixed(2)}×`}
+          />
+          <Slider
+            label="Speed"
+            value={actor.voiceRate ?? 1.0}
+            min={0.6}
+            max={1.6}
+            step={0.05}
+            onChange={(v) => patchActor(id, { voiceRate: v })}
+            format={(v) => `${v.toFixed(2)}×`}
+          />
         </div>
       </div>
 
