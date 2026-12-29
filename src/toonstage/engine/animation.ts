@@ -1,0 +1,419 @@
+import type * as THREE from 'three';
+import type {
+  CaptionLine,
+  MocapFrame,
+  SceneData,
+  ShotKeyframe,
+  StageObject,
+} from '../types/studio';
+import type { CharacterRig } from './characterBuilder';
+
+const sn = Math.sin;
+
+export function lastAt<T extends { t: number }>(arr: T[], t: number): T | undefined {
+  let best: T | undefined;
+  for (let i = 0; i < arr.length; i++) {
+    const k = arr[i];
+    if (k.t <= t + 0.001 && (!best || k.t >= best.t)) {
+      best = k;
+    }
+  }
+  return best;
+}
+
+export function captionAt(caps: CaptionLine[], t: number): CaptionLine | undefined {
+  return caps.find((c) => t >= c.t && t < c.t + (c.dur ?? 2.6));
+}
+
+export function smoothstep(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+}
+
+export function posAt(
+  o: StageObject,
+  t: number,
+): { x: number; z: number; walk: number; face: number | null } {
+  const keys = [{ t: 0, x: o.x, z: o.z }, ...o.moves].sort((a, b) => a.t - b.t);
+  let i = 0;
+  while (i + 1 < keys.length && keys[i + 1].t <= t) i++;
+  const a = keys[i];
+  const b = keys[i + 1];
+  if (!b) return { x: a.x, z: a.z, walk: 0, face: null };
+
+  const span = Math.max(0.001, b.t - a.t);
+  const f = Math.max(0, Math.min(1, (t - a.t) / span));
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const d = Math.hypot(dx, dz);
+  const moving = d > 0.05;
+  const speed = d / span;
+
+  return {
+    x: a.x + dx * f,
+    z: a.z + dz * f,
+    walk: moving ? (speed > 2.6 ? 2 : 1) : 0,
+    face: moving ? Math.atan2(dx, dz) : null,
+  };
+}
+
+// Action Mixer Dictionaries (16 arms × 12 legs × 10 head × 8 face × 7 speeds = 107,520 combos)
+const AR: Record<string, (t: number) => [number, number, number, number, number]> = {
+  rest: () => [-0.12, 0, 0.12, 0, 0],
+  up: () => [-2.8, 0, 2.8, 0, 0],
+  wave: (t) => [-0.1, 0, 2.5 + sn(t * 9) * 0.4, 0, 0],
+  clap: (t) => [0.3 + sn(t * 12) * 0.3, -1.4, -0.3 - sn(t * 12) * 0.3, -1.4, 0],
+  namaste: () => [0.2, -0.6, -0.2, -0.6, -1.6],
+  point: () => [-0.1, 0, 0.1, -1.55, 0],
+  swim: (t) => [-0.3, t * 4, 0.3, t * 4 + 3, 0],
+  drum: (t) => [0, -1 + sn(t * 11) * 0.4, 0, -1 - sn(t * 11) * 0.4, -0.6],
+  hips: () => [-0.8, 0, 0.8, 0, -1],
+  fly: (t) => [-1.5 - sn(t * 8), 0, 1.5 + sn(t * 8), 0, 0],
+  think: () => [0, 0, 0, -1, -2],
+  salute: () => [0, 0, 2, -0.4, -2],
+  phone: () => [0, 0, 0.6, -0.6, -2.3],
+  row: (t) => [0, -1 + sn(t * 4), 0, -1 + sn(t * 4), -0.8],
+  punch: (t) => [0, -1.5 * Math.max(0, sn(t * 8)), 0, -1.5 * Math.max(0, -sn(t * 8)), -0.5],
+  swing: (t) => [-0.1, sn(t * 5), 0.1, -sn(t * 5), 0],
+};
+
+const LG: Record<string, (t: number) => [number, number, number, number, number]> = {
+  stand: () => [0, 0, 0, 0, 1],
+  squat: () => [-1, -1, 1.6, 1.6, 0.65],
+  march: (t) => [-Math.max(0, sn(t * 6)), -Math.max(0, -sn(t * 6)), sn(t * 6) > 0 ? 1 : 0, sn(t * 6) < 0 ? 1 : 0, 1],
+  kick: (t) => [-Math.max(0, sn(t * 5)) * 1.6, 0, 0, 0, 1],
+  sit: () => [-1.5, -1.5, 1.5, 1.5, 0.72],
+  hop: (t) => [0, 0, 0, 0, 1 + Math.abs(sn(t * 6)) * 0.5],
+  run: (t) => [sn(t * 12), -sn(t * 12), 0.8, 0.8, 1.05],
+  bhangra: (t) => [-Math.max(0, sn(t * 7)) * 1.2, -Math.max(0, -sn(t * 7)) * 1.2, 1, 1, 1 + Math.abs(sn(t * 7)) * 0.2],
+  kneel: () => [-1.5, 0, 1.5, 1.6, 0.55],
+  tiptoe: (t) => [sn(t * 3) * 0.2, -sn(t * 3) * 0.2, 0, 0, 1.1],
+  shuffle: (t) => [sn(t * 14) * 0.3, -sn(t * 14) * 0.3, 0.2, 0.2, 1],
+  lunge: () => [-1, 0.7, 1, 0.2, 0.8],
+};
+
+const HD: Record<string, (t: number) => [number, number, number]> = {
+  still: () => [0, 0, 0],
+  nod: (t) => [sn(t * 7) * 0.3, 0, 0],
+  shake: (t) => [0, sn(t * 7) * 0.6, 0],
+  tilt: () => [0, 0, 0.3],
+  down: () => [0.45, 0, 0],
+  up: () => [-0.4, 0, 0],
+  left: () => [0, -0.8, 0],
+  right: () => [0, 0.8, 0],
+  circle: (t) => [sn(t * 3) * 0.3, 0, Math.cos(t * 3) * 0.3],
+  bob: (t) => [0, 0, sn(t * 8) * 0.25],
+};
+
+const FC: Record<string, [number, number, number]> = {
+  calm: [0.06, 0, 0.12],
+  happy: [0.16, 0, 0.1],
+  shock: [0.26, -0.2, 0.2],
+  angry: [0.08, -0.45, 0.1],
+  sad: [0.05, 0.4, 0.07],
+  sleepy: [0.05, 0, 0.02],
+  focus: [0.03, -0.2, 0.07],
+  chatter: [0, 0, 0.12],
+};
+
+function towardAngle(scene: SceneData, o: StageObject, c: CaptionLine, t: number): number {
+  const who = scene.objs.find((q) => q.id === c.who && q.char);
+  if (!who) return o.rot;
+  const p = posAt(o, t);
+  const dist = (q: StageObject) => {
+    const v = posAt(q, t);
+    return Math.hypot(v.x - p.x, v.z - p.z);
+  };
+  const target =
+    who !== o
+      ? who
+      : scene.objs
+          .filter((q) => q.char && q !== o)
+          .sort((a, b) => dist(a) - dist(b))[0];
+  if (!target) return o.rot;
+  const q = posAt(target, t);
+  return Math.atan2(q.x - p.x, q.z - p.z) * 0.82;
+}
+
+export function poseCharacter(
+  scene: SceneData,
+  o: StageObject,
+  mesh: THREE.Group,
+  t: number,
+  speaking: boolean,
+  liveMocap: MocapFrame | null,
+  isSelected: boolean,
+  armed: boolean,
+  playing: boolean,
+): void {
+  const r = mesh.userData.r as CharacterRig | undefined;
+  if (!r) return;
+
+  const isCharFrozen = Boolean(o.frozen);
+  const evalT = isCharFrozen ? (o.frozenAt ?? t) : t;
+
+  const p = posAt(o, evalT);
+  const rawActKey = lastAt(o.acts, evalT);
+  // Respect explicit action duration: if past end, fall back to idle (unless frozen)
+  const actExpired = Boolean(
+    rawActKey &&
+      rawActKey.dur != null &&
+      evalT > rawActKey.t + rawActKey.dur + 0.001,
+  );
+  const actKey = actExpired ? undefined : rawActKey;
+  const a = actKey?.a ?? 'idle';
+  const mode = actKey?.mode ?? 'loop';
+  const isFrozenPose = isCharFrozen || (Boolean(actKey) && mode === 'freeze');
+
+  // Effective animation time for this action (handles freeze / once / loop)
+  let animT = evalT;
+  if (actKey) {
+    if (mode === 'freeze') {
+      animT = actKey.t + (actKey.freezeAt ?? 0.35);
+    } else if (mode === 'once') {
+      animT = actKey.t + Math.min(1.4, Math.max(0, evalT - actKey.t));
+    }
+  }
+
+  mesh.position.set(p.x, 0, p.z);
+  mesh.rotation.set(0, p.face ?? o.rot, 0);
+
+  // Reset joint transforms
+  r.hips.rotation.set(0, 0, 0);
+  r.head.rotation.set(0, 0, 0);
+  r.aL.rotation.set(0, 0, -0.12);
+  r.aR.rotation.set(0, 0, 0.12);
+  r.eL.rotation.set(0, 0, 0);
+  r.eR.rotation.set(0, 0, 0);
+  r.lL.rotation.set(0, 0, 0);
+  r.lR.rotation.set(0, 0, 0);
+  r.kL.rotation.set(0, 0, 0);
+  r.kR.rotation.set(0, 0, 0);
+
+  // Gentle idle breathing (suppressed when frozen)
+  r.hips.position.y = isFrozenPose ? 1 : 1 + sn(animT * 2.5) * 0.015;
+
+  let mouthY = 0.06;
+  let mouthX = 0.22;
+  let brow = 0;
+  // Natural blinking (held open when frozen)
+  const eye = isFrozenPose ? 0.12 : (evalT + o.id) % 3 < 0.12 ? 0.01 : 0.12;
+
+  if (p.walk) {
+    const run = p.walk > 1;
+    const c = sn(evalT * (run ? 13 : 8));
+    const k = run ? 1.0 : 0.6;
+    r.lL.rotation.x = c * k;
+    r.lR.rotation.x = -c * k;
+    r.aL.rotation.x = -c * k;
+    r.aR.rotation.x = c * k;
+    r.kL.rotation.x = Math.max(0, -c);
+    r.kR.rotation.x = Math.max(0, c);
+    r.hips.position.y = 1 + Math.abs(c) * 0.07;
+  } else if (a.includes('|') && actKey) {
+    const [ak, lk, hk, fk, spStr] = a.split('|');
+    const sp = Number(spStr) || 1;
+    const q = (animT - actKey.t) * sp;
+    const A = (AR[ak] ?? AR.rest)(q);
+    const L = (LG[lk] ?? LG.stand)(q);
+    const H = (HD[hk] ?? HD.still)(q);
+    const F = FC[fk] ?? FC.calm;
+    r.aL.rotation.set(A[1], 0, A[0]);
+    r.aR.rotation.set(A[3], 0, A[2]);
+    r.eL.rotation.x = A[4];
+    r.eR.rotation.x = A[4];
+    r.lL.rotation.x = L[0];
+    r.lR.rotation.x = L[1];
+    r.kL.rotation.x = L[2];
+    r.kR.rotation.x = L[3];
+    r.hips.position.y = L[4];
+    r.head.rotation.set(H[0], H[1], H[2]);
+    mouthY = !isCharFrozen && (fk === 'chatter' || speaking) ? 0.04 + Math.abs(sn(evalT * 16)) * 0.15 : F[0];
+    brow = F[1];
+    r.eyes.forEach((e) => (e.scale.y = F[2]));
+  } else if (a === 'talk') {
+    r.aR.rotation.x = -0.6 + sn(animT * 4) * 0.25;
+    r.eR.rotation.x = -1;
+    r.head.rotation.x = sn(animT * 5) * 0.06;
+  } else if (a === 'wave') {
+    r.aR.rotation.z = 2.5;
+    r.eR.rotation.z = sn(animT * 10) * 0.6;
+  } else if (a === 'dance') {
+    const c = sn(animT * 7);
+    r.hips.position.y = 1 + Math.abs(c) * 0.15;
+    r.hips.rotation.y = c * 0.4;
+    r.aL.rotation.z = -1.8 - c * 0.8;
+    r.aR.rotation.z = 1.8 - c * 0.8;
+    r.lL.rotation.z = Math.min(0, c) * 0.35;
+    r.lR.rotation.z = Math.max(0, c) * 0.35;
+  } else if (a === 'jump') {
+    r.hips.position.y = 1 + Math.abs(sn(animT * 5)) * 0.9;
+    r.aL.rotation.z = -2.6;
+    r.aR.rotation.z = 2.6;
+  } else if (a === 'sit') {
+    r.hips.position.y = 0.72;
+    r.lL.rotation.x = -1.5;
+    r.lR.rotation.x = -1.5;
+    r.kL.rotation.x = 1.5;
+    r.kR.rotation.x = 1.5;
+  } else if (a === 'laugh') {
+    r.head.rotation.x = -0.25 + sn(animT * 14) * 0.08;
+    mouthY = 0.18;
+    r.aL.rotation.x = -0.4;
+    r.aR.rotation.x = -0.4;
+    r.eL.rotation.x = -1.5;
+    r.eR.rotation.x = -1.5;
+  } else if (a === 'cry') {
+    r.head.rotation.x = 0.4;
+    r.aL.rotation.x = -1;
+    r.aR.rotation.x = -1;
+    r.eL.rotation.x = -2;
+    r.eR.rotation.x = -2;
+    brow = 0.35;
+    mouthY = 0.13;
+    r.eyes.forEach((e) => (e.scale.y = 0.02));
+  } else if (a === 'angry') {
+    brow = -0.45;
+    r.head.rotation.y = sn(animT * 16) * 0.12;
+    r.aL.rotation.z = -0.6;
+    r.aR.rotation.z = 0.6;
+    r.eL.rotation.x = -1.2;
+    r.eR.rotation.x = -1.2;
+  } else if (a === 'point') {
+    r.aR.rotation.x = -1.55;
+  } else if (a === 'namaste') {
+    r.aL.rotation.set(-0.6, 0, 0.2);
+    r.aR.rotation.set(-0.6, 0, -0.2);
+    r.eL.rotation.set(-1.5, 0, 0.7);
+    r.eR.rotation.set(-1.5, 0, -0.7);
+    r.head.rotation.x = 0.2;
+  } else if (a === 'fall' && actKey) {
+    const f = Math.min(1, (animT - actKey.t) * 2);
+    mesh.rotation.x = -1.5 * f;
+    mesh.position.y = 0.25 * f;
+  }
+
+  // Speaking lip-sync override (suppressed when character is frozen)
+  if (speaking && !isCharFrozen) {
+    mouthY = 0.05 + Math.abs(sn(t * 17)) * 0.17;
+  }
+
+  r.mouth.scale.y = mouthY;
+  r.mouth.scale.x = mouthX;
+  r.brow[0].rotation.z = brow;
+  r.brow[1].rotation.z = -brow;
+  if (!(a === 'cry' || a.includes('|'))) {
+    r.eyes.forEach((e) => (e.scale.y = eye));
+  }
+
+  // Auto face speaker (only when explicitly enabled and not frozen)
+  if (!scene.noFace && !p.walk && a !== 'fall' && !isFrozenPose) {
+    const cs = [...scene.caps].sort((x, y) => x.t - y.t);
+    let idx = -1;
+    for (let i = cs.length - 1; i >= 0; i--) {
+      if (cs[i].t <= t) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx >= 0) {
+      const c = cs[idx];
+      const prev = cs[idx - 1];
+      const late = t - c.t - 4.6;
+      const fromA =
+        late > 0
+          ? towardAngle(scene, o, c, t)
+          : prev && c.t - prev.t < 5
+            ? towardAngle(scene, o, prev, t)
+            : o.rot;
+      const toB = late > 0 ? o.rot : towardAngle(scene, o, c, t);
+      const f = Math.min(1, Math.max(0, (late > 0 ? late : t - c.t) / 0.4));
+      mesh.rotation.y = fromA + Math.atan2(Math.sin(toB - fromA), Math.cos(toB - fromA)) * f;
+    }
+  }
+
+  // Mocap frame overlay (live or recorded take)
+  const frameIdx = Math.round(t * 20);
+  let d = o.take?.[frameIdx];
+  if (liveMocap && isSelected) {
+    d = liveMocap;
+    if (armed && playing && liveMocap.h) {
+      if (!o.take) o.take = [];
+      o.take[frameIdx] = { ...liveMocap };
+    }
+  }
+  if (!d) return;
+
+  if (d.h) {
+    r.head.rotation.set(d.h[0], d.h[1], d.h[2]);
+    if (d.m != null) r.mouth.scale.y = d.m;
+    if (d.w != null) r.mouth.scale.x = d.w;
+    if (d.br != null) {
+      r.brow[0].rotation.z = d.br;
+      r.brow[1].rotation.z = -d.br;
+    }
+    if (d.e0 != null) r.eyes[0].scale.y = d.e0;
+    if (d.e1 != null) r.eyes[1].scale.y = d.e1;
+  }
+  if (d.b && d.b.length === 8) {
+    const [b0, b1, b2, b3, b4, b5, b6, b7] = d.b;
+    const pairs: [THREE.Group, number][] = [
+      [r.aL, b0],
+      [r.eL, b1 - b0],
+      [r.aR, b2],
+      [r.eR, b3 - b2],
+      [r.lL, b4],
+      [r.kL, b5 - b4],
+      [r.lR, b6],
+      [r.kR, b7 - b6],
+    ];
+    pairs.forEach(([grp, z]) => grp.rotation.set(0, 0, z));
+  }
+}
+
+export function evaluateCamera(
+  shots: ShotKeyframe[],
+  time: number,
+  focusPos: { x: number; z: number; scaleY: number },
+  lastShotStart: number,
+): [number, number, number, number, number, number] {
+  const { x, z, scaleY } = focusPos;
+  const q = time * 0.52;
+  const presets: Record<string, [number, number, number, number, number, number]> = {
+    Wide: [0, 3.6, 13.5, 0, 1.5, 0],
+    Close: [x, 2.2 * scaleY, z + 4.3, x, 1.85 * scaleY, z],
+    Side: [11.5, 3.1, 4.2, 0, 1.35, 0],
+    High: [0, 11.2, 9.2, 0, 0, 0],
+    Low: [2.2, 0.72, 9.2, 0, 1.8, 0],
+    Front: [x, 1.9, z + 6.2, x, 1.4, z],
+    Left: [x - 6.2, 2.1, z, x, 1.4, z],
+    Right: [x + 6.2, 2.1, z, x, 1.4, z],
+    Back: [x, 2.5, z - 6.2, x, 1.4, z],
+    Top: [x, 12.2, z + 0.15, x, 0, z],
+    Shoulder: [x + 1.35, 2.4, z - 2.7, x - 0.3, 1.6, z + 2],
+    Face: [x, 2.05 * scaleY, z + 2.55, x, 1.92 * scaleY, z],
+    Orbit: [x + sn(q) * 7.2, 3.1, z + Math.cos(q) * 7.2, x, 1.4, z],
+    Zoom: [x, 2.25, z + Math.max(3.2, 11.2 - (time - lastShotStart) * 2), x, 1.6, z],
+  };
+
+  const h = lastAt(shots, time) ?? { t: 0, s: 'Wide' };
+  if (h.s === 'Key' && h.v) {
+    const nextKey = shots
+      .filter((s) => s.t > h.t)
+      .sort((a, b) => a.t - b.t)[0];
+    if (nextKey?.s === 'Key' && nextKey.v) {
+      const f = smoothstep((time - h.t) / Math.max(0.001, nextKey.t - h.t));
+      return [
+        h.v[0] + (nextKey.v[0] - h.v[0]) * f,
+        h.v[1] + (nextKey.v[1] - h.v[1]) * f,
+        h.v[2] + (nextKey.v[2] - h.v[2]) * f,
+        h.v[3] + (nextKey.v[3] - h.v[3]) * f,
+        h.v[4] + (nextKey.v[4] - h.v[4]) * f,
+        h.v[5] + (nextKey.v[5] - h.v[5]) * f,
+      ];
+    }
+    return [...h.v];
+  }
+
+  return presets[h.s] ?? presets.Wide;
+}

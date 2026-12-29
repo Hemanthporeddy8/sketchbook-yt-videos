@@ -21,7 +21,6 @@ import { useSandbox } from "../sandbox/sandboxStore";
 import { toggleSandboxRec } from "../sandbox/recorder";
 import { useStudio2d } from "../twod/store2d";
 import { exportStage2D } from "../twod/recorder2d";
-import { exportStage3DFlat } from "../threedflat/Stage3DFlat";
 import { useAutoDraft, exportAutoDraftVideo } from "../autodraft/autodraftStore";
 import { useStudioPro2D, exportStudio2DVideo } from "../studio2d/studioStore";
 import { cn } from "../utils/cn";
@@ -138,8 +137,6 @@ export function Header() {
   const isFilm = mode === "film";
   const isSb = mode === "sandbox";
   const is2d = mode === "2d";
-  const is3dFlat = mode === "3dflat";
-  const isFlatStudio = is2d || is3dFlat;
   const isAutoDraft = mode === "autodraft";
   const isStudio2d = mode === "studio2d";
   const isLiveMode = mode === "live3d" || mode === "live2d" || mode === "editor" || mode === "mocaplab";
@@ -173,9 +170,9 @@ export function Header() {
     </button>
   );
 
-  const currentAspect = isStudio2d ? aspectSt2 : isAutoDraft ? aspectAd : isFlatStudio ? aspect2d : aspect;
+  const currentAspect = isStudio2d ? aspectSt2 : isAutoDraft ? aspectAd : is2d ? aspect2d : aspect;
   const pickAspect = (a: Aspect) =>
-    isStudio2d ? setAspectSt2(a) : isAutoDraft ? setAspectAd(a) : isFlatStudio ? setAspect2d(a) : setAspect(a);
+    isStudio2d ? setAspectSt2(a) : isAutoDraft ? setAspectAd(a) : is2d ? setAspect2d(a) : setAspect(a);
 
   return (
     <header className="flex h-14 shrink-0 items-center gap-2 overflow-x-auto border-b border-white/5 bg-[#0b0d13] px-3">
@@ -213,7 +210,7 @@ export function Header() {
         />
       )}
 
-      {!isLiveMode && (
+      {!isLiveMode && mode !== "3dflat" && (
         <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
           {ASPECTS.map((a) => (
             <button
@@ -231,7 +228,7 @@ export function Header() {
         </div>
       )}
 
-      {!isLiveMode && (
+      {!isLiveMode && mode !== "3dflat" && (
         <button
           onClick={() => setSecondScreenOpen(true)}
           title="Connect two devices with Smart Room Code (Controller + Full Screen TV/iPad)"
@@ -364,7 +361,7 @@ export function Header() {
         </div>
       )}
 
-      {isFlatStudio && (
+      {is2d && (
         <button
           onClick={() => setPlaying2d(!playing2d)}
           className={cn(
@@ -423,7 +420,7 @@ export function Header() {
             {sbRec === "recording" && <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500" />} {sbRecLabel}
           </span>
         )}
-        {isFlatStudio && rec2d !== "idle" && (
+        {is2d && rec2d !== "idle" && (
           <span className={cn("flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold", rec2d === "recording" ? "bg-red-500/15 text-red-300" : "text-emerald-300")}>
             {rec2d === "recording" && <Circle className="h-2.5 w-2.5 fill-red-500 text-red-500" />} {rec2dLabel}
           </span>
@@ -516,11 +513,11 @@ export function Header() {
           </>
         )}
 
-        {isFlatStudio && (
+        {is2d && (
           <>
             <button
               onClick={() => handleTwoStepReset(reset2d)}
-              title={is3dFlat ? "Reset 3D project" : "Reset 2D project"}
+              title="Reset 2D project"
               className={cn(
                 "flex items-center gap-1 rounded-md px-2 py-2 text-[11px] font-bold transition",
                 confirmReset
@@ -534,18 +531,13 @@ export function Header() {
             <button
               onClick={() => {
                 setError(null);
-                const err = is3dFlat ? exportStage3DFlat(projectName) : exportStage2D(projectName);
+                const err = exportStage2D(projectName);
                 if (err) setError(err);
               }}
               disabled={rec2d === "recording"}
-              className={cn(
-                "flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold shadow-lg transition hover:brightness-110 disabled:opacity-50",
-                is3dFlat
-                  ? "bg-gradient-to-r from-cyan-400 to-blue-600 text-slate-950 shadow-cyan-900/30"
-                  : "bg-gradient-to-r from-fuchsia-500 to-violet-600 text-white shadow-fuchsia-900/30",
-              )}
+              className="flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-500 to-violet-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-fuchsia-900/30 transition hover:brightness-110 disabled:opacity-50"
             >
-              <Download className="h-3.5 w-3.5" /> {is3dFlat ? "Export 3D video" : "Export 2D video"}
+              <Download className="h-3.5 w-3.5" /> Export 2D video
             </button>
           </>
         )}
