@@ -166,7 +166,7 @@ export const useStore = create<StudioState>()(
   persist(
     (set, get) => ({
       projectName: "My YouTube Video",
-      mode: "film",
+      mode: "2d",
       leftTab: "cast",
       rightTab: "inspector",
       aspect: "16:9",
@@ -201,7 +201,10 @@ export const useStore = create<StudioState>()(
       snap: false,
 
       setProjectName: (n) => set({ projectName: n }),
-      setMode: (m) => set({ mode: m }),
+      setMode: (m) =>
+        set({
+          mode: m === "live3d" || m === "live2d" || m === "2d" ? m : "2d",
+        }),
       setLeftTab: (t) => set({ leftTab: t }),
       setRightTab: (t) => set({ rightTab: t }),
       setAspect: (a) => set({ aspect: a }),
