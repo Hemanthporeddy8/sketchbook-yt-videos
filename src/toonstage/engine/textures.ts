@@ -169,3 +169,69 @@ export function createGroundTexture(setId: SetId, palette: SetPalette, maxAniso:
   ctx.globalAlpha = 1;
   return finalizeTexture(c, 10, maxAniso);
 }
+
+/**
+ * Generates a compact HDR equirectangular sky+sun+ground DataTexture once per SetId.
+ * Fed into PMREMGenerator so characters and props get Blender-style realistic IBL reflections
+ * with zero per-frame CPU/GPU overhead.
+ */
+export function createProceduralHdriTexture(palette: SetPalette): THREE.DataTexture {
+  const w = 128;
+  const h = 64;
+  const data = new Float32Array(w * h * 4);
+
+  const skyTop = new THREE.Color(palette.skyTop);
+  const horizon = new THREE.Color(palette.skyHorizon);
+  const ground = new THREE.Color(palette.groundAccent);
+  const sunCol = new THREE.Color(palette.sunColor);
+
+  // Sun direction normalized (key light azimuth & elevation)
+  const sunDir = new THREE.Vector3(0.48, palette.id === 'Night' ? 0.35 : 0.62, 0.55).normalize();
+  const isDark = palette.id === 'Night' || palette.id === 'Studio';
+  const dirVec = new THREE.Vector3();
+  const col = new THREE.Color();
+
+  for (let y = 0; y < h; y++) {
+    // Equirectangular v: 0 = bottom (-Y), 1 = top (+Y) in DataTexture
+    const v = y / (h - 1);
+    const phi = (1 - v) * Math.PI;
+    const sinPhi = Math.sin(phi);
+    const cosPhi = Math.cos(phi);
+
+    for (let x = 0; x < w; x++) {
+      const u = x / (w - 1);
+      const theta = u * Math.PI * 2;
+      dirVec.set(-sinPhi * Math.sin(theta), cosPhi, -sinPhi * Math.cos(theta));
+
+      if (dirVec.y >= 0) {
+        const t = Math.pow(dirVec.y, 0.55);
+        col.copy(horizon).lerp(skyTop, t);
+        const skyGain = isDark ? 0.45 : 1.05;
+        col.multiplyScalar(skyGain);
+      } else {
+        const t = Math.pow(-dirVec.y, 0.65);
+        col.copy(horizon).multiplyScalar(0.55).lerp(ground.clone().multiplyScalar(0.5), t);
+      }
+
+      // Soft HDR key-sun hotspot for cornea, cloth rim, metal & water glints
+      const sunDot = Math.max(0, dirVec.dot(sunDir));
+      const lobe = Math.pow(sunDot, 28) * (isDark ? 1.8 : 4.2) + Math.pow(sunDot, 6) * (isDark ? 0.25 : 0.65);
+      col.r += sunCol.r * lobe;
+      col.g += sunCol.g * lobe;
+      col.b += sunCol.b * lobe;
+
+      const idx = (y * w + x) * 4;
+      data[idx] = col.r;
+      data[idx + 1] = col.g;
+      data[idx + 2] = col.b;
+      data[idx + 3] = 1.0;
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}

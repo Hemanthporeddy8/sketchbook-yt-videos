@@ -1,17 +1,19 @@
 import * as THREE from 'three';
-import type { PropPartDef, SceneData, StageObject } from '../types/studio';
+import type { PropPartDef, SceneData, SetId, StageObject } from '../types/studio';
 import { captionAt, evaluateCamera, lastAt, poseCharacter } from './animation';
 import { StudioAudio } from './audio';
-import { buildCharacterGroup } from './characterBuilder';
+import { buildCharacterGroup, preloadDefaultModels } from './characterBuilder';
+import { SETS } from './constants';
 import { StageEnvironment } from './environment';
 import { MocapController } from './mocap';
 import {
   buildPropGroup,
+  buildSoilCutawayGroup,
   buildVariantPropDef,
   createSelectionRing,
   disposeObjectSubtree,
 } from './propBuilder';
-import { createContactShadowTexture } from './textures';
+import { createContactShadowTexture, createProceduralHdriTexture } from './textures';
 
 export interface EngineCallbacks {
   onTimeUpdate: (time: number) => void;
@@ -100,6 +102,8 @@ export class ToonStageEngine {
   private speechBeat = 0;
   private uiTick = 0;
   private disposed = false;
+  private envCache = new Map<SetId, THREE.Texture>();
+  private pmremGenerator: THREE.PMREMGenerator | null = null;
 
   private cb: EngineCallbacks;
 
@@ -152,7 +156,9 @@ export class ToonStageEngine {
 
     this.setAspect(initialTall);
     this.env.applySet(this.scene, initialScene.set);
+    this.applyHdriEnvironment(initialScene.set);
     this.updateGridStyle(initialScene.set);
+    preloadDefaultModels();
     this.rebuildObjects();
     this.attachEvents();
 
@@ -272,6 +278,7 @@ export class ToonStageEngine {
     this.selectedId = selectedId;
     if (setChanged) {
       this.env.applySet(this.scene, sceneData.set);
+      this.applyHdriEnvironment(sceneData.set);
       this.updateGridStyle(sceneData.set);
     }
     if (rebuild) {
@@ -513,7 +520,11 @@ export class ToonStageEngine {
     for (const o of this.sceneData.objs) {
       let group: THREE.Group | null = null;
       if (o.char) {
-        group = buildCharacterGroup(o.type, this.contactShadowTex);
+        group = buildCharacterGroup(o.type, this.contactShadowTex, () => {
+          this.dirty = true;
+        });
+      } else if (o.type === 'SoilCutaway' || o.type.startsWith('SoilCutaway~')) {
+        group = buildSoilCutawayGroup(this.contactShadowTex);
       } else {
         let def: PropPartDef[] | undefined | null = this.propsLibrary[o.type];
         if (!def && o.type.includes('~')) {
@@ -955,6 +966,25 @@ export class ToonStageEngine {
     }
   }
 
+  private applyHdriEnvironment(setId: SetId): void {
+    if (this.isSoftwareGl) return;
+    let envTex = this.envCache.get(setId);
+    if (!envTex) {
+      const palette = SETS[setId] ?? SETS.Day;
+      if (!this.pmremGenerator) {
+        this.pmremGenerator = new THREE.PMREMGenerator(this.glRenderer);
+        this.pmremGenerator.compileEquirectangularShader();
+      }
+      const equirect = createProceduralHdriTexture(palette);
+      const rt = this.pmremGenerator.fromEquirectangular(equirect);
+      equirect.dispose();
+      envTex = rt.texture;
+      this.envCache.set(setId, envTex);
+    }
+    this.scene.environment = envTex;
+    this.scene.environmentIntensity = setId === 'Studio' ? 1.05 : 0.85;
+  }
+
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
@@ -968,6 +998,9 @@ export class ToonStageEngine {
     this.audio.dispose();
     this.meshes.forEach((m) => disposeObjectSubtree(m));
     this.contactShadowTex.dispose();
+    this.envCache.forEach((tex) => tex.dispose());
+    this.envCache.clear();
+    this.pmremGenerator?.dispose();
     this.env.dispose();
     this.glRenderer.dispose();
   }

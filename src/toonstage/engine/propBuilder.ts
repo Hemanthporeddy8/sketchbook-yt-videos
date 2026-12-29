@@ -206,7 +206,106 @@ export function createSelectionRing(): THREE.Mesh {
   return ring;
 }
 
+export function buildSoilCutawayGroup(contactShadowTex: THREE.CanvasTexture): THREE.Group {
+  const group = new THREE.Group();
+
+  // Dark bevel presenter slab (Zack D. Films cross-section pedestal)
+  const baseMat = getCartoonMaterial('#18181b', { roughness: 0.48, metalness: 0.22 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.14, 1.95), baseMat);
+  base.position.y = 0.07;
+  base.receiveShadow = true;
+  base.castShadow = true;
+  group.add(base);
+
+  // Cracked deep soil cross-section core
+  const soilMat = getCartoonMaterial('#5c3317', { roughness: 0.92, metalness: 0.02 });
+  const soilCore = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.92, 1.66), soilMat);
+  soilCore.position.y = 0.6;
+  soilCore.castShadow = true;
+  soilCore.receiveShadow = true;
+  group.add(soilCore);
+
+  // Translucent aqua water-table pocket surrounding front cutaway
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: '#0ea5e9',
+    roughness: 0.1,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.42,
+  });
+  const waterTable = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.56, 1.78), waterMat);
+  waterTable.position.y = 0.44;
+  group.add(waterTable);
+
+  // Fertile green paddy sod cap + raised bund ridge
+  const turfMat = getCartoonMaterial('#4d7c0f', { roughness: 0.85, metalness: 0.02 });
+  const turfCap = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.16, 1.74), turfMat);
+  turfCap.position.y = 1.12;
+  turfCap.castShadow = true;
+  turfCap.receiveShadow = true;
+  group.add(turfCap);
+
+  // Swaying green paddy rice shoots + exposed pale roots dipping into groundwater
+  const stalkGeo = new THREE.ConeGeometry(0.032, 0.58, 6);
+  const stalkMat = getCartoonMaterial('#84cc16', { roughness: 0.62, metalness: 0.03 });
+  const rootGeo = new THREE.CylinderGeometry(0.014, 0.005, 0.46, 6);
+  const rootMat = getCartoonMaterial('#fef3c7', { roughness: 0.72, metalness: 0.01 });
+
+  for (let i = 0; i < 14; i++) {
+    const px = -1.0 + (i % 7) * 0.33;
+    const pz = i < 7 ? -0.35 : 0.35;
+    const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+    stalk.position.set(px, 1.46, pz);
+    stalk.rotation.z = ((i % 3) - 1) * 0.12;
+    stalk.castShadow = true;
+    stalk.userData.mo = 4;
+    stalk.userData.basePos = stalk.position.clone();
+    group.add(stalk);
+
+    const root = new THREE.Mesh(rootGeo, rootMat);
+    root.position.set(px, 0.84, pz);
+    root.rotation.z = ((i % 2 === 0 ? 1 : -1) * 0.18);
+    group.add(root);
+  }
+
+  // Rising Oxygen (O2) / aeration bubbles animated smoothly on the water front
+  const bubbleGeo = new THREE.SphereGeometry(0.055, 14, 10);
+  const bubbleMat = new THREE.MeshStandardMaterial({
+    color: '#bae6fd',
+    emissive: '#38bdf8',
+    emissiveIntensity: 0.55,
+    roughness: 0.1,
+    metalness: 0.1,
+    transparent: true,
+    opacity: 0.82,
+  });
+  for (let b = 0; b < 8; b++) {
+    const bubble = new THREE.Mesh(bubbleGeo, bubbleMat);
+    bubble.position.set(-0.95 + b * 0.27, 0.42 + (b % 3) * 0.18, 0.88);
+    bubble.userData.mo = 3;
+    bubble.userData.basePos = bubble.position.clone();
+    group.add(bubble);
+  }
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 2.5),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.72,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.012;
+  shadow.userData.isHelper = true;
+  group.add(shadow);
+
+  return group;
+}
+
 export function disposeObjectSubtree(obj: THREE.Object3D): void {
+  obj.userData.disposed = true;
   obj.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) {
       const mesh = child as THREE.Mesh;

@@ -7,8 +7,9 @@ export const CHARACTER_PRESETS: Record<string, CharacterPreset> = {
   Priya: { skin: '#d19268', shirt: '#ff4f81', pants: '#6830b5', hair: '#1e1310', scale: 0.98, longDress: true, accent: '#ffc93c' },
   Uncle: { skin: '#ab6d46', shirt: '#fff1c9', pants: '#4f5663', hair: '#9aa0a8', scale: 1.07, accent: '#d97706' },
   Aunty: { skin: '#bc7950', shirt: '#109c72', pants: '#be185d', hair: '#251714', scale: 0.98, longDress: true, accent: '#ffd23f' },
-  Chintu: { skin: '#cd8d65', shirt: '#ffc93c', pants: '#d9482b', hair: '#17121c', scale: 0.72, accent: '#2f7df6' },
-  Robo: { skin: '#c2cde0', shirt: '#7f8da8', pants: '#515b70', hair: '#ef4444', scale: 1, accent: '#38bdf8' },
+  Chintu: { skin: '#cd8d65', shirt: '#ffc93c', pants: '#d9482b', hair: '#17121c', scale: 0.78, accent: '#2f7df6' },
+  Robo: { skin: '#c2cde0', shirt: '#38bdf8', pants: '#1e293b', hair: '#ef4444', scale: 1, accent: '#38bdf8' },
+  Soldier: { skin: '#c08256', shirt: '#475569', pants: '#334155', hair: '#1e1b18', scale: 1.03, accent: '#f59e0b' },
 };
 
 const B = 'box' as const;
@@ -190,6 +191,9 @@ export const BUILTIN_PROPS: Record<string, PropPartDef[]> = {
     [U, 0.2, 0.95, 0.2, 0, 0.85, 0, '#0284c7'],
     [U, 0.22, 1.3, 0.22, 0.55, 1.15, 0, '#0284c7'],
     [O, 0.3, 0.12, 0.3, 0, 1.35, 0, '#dc2626'],
+  ],
+  SoilCutaway: [
+    [B, 2.5, 1.15, 1.7, 0, 0.6, 0, '#78350f'],
   ],
 };
 
@@ -512,8 +516,9 @@ export function createPaddyDemoScene(): SceneData {
       farmer,
       elder,
       friend,
-      makeStageObject(4, 'Pipe', 0, 1.8, 2.2, 0),
+      makeStageObject(4, 'Pipe', 0, 2.6, 2.2, 0),
       makeStageObject(5, 'House', 0, -5.5, -9, 0),
+      makeStageObject(6, 'SoilCutaway', 0, -0.35, 2.35, 0.12),
     ],
     caps: [
       { t: 0.2, who: 1, text: 'WATER LET OUT', dur: 2.4 },

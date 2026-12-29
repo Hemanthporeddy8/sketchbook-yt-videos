@@ -13,9 +13,11 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Upload,
   Video,
   Wrench,
 } from 'lucide-react';
+import { registerCustomGlbModel } from '../engine/characterBuilder';
 import {
   ARM_KEYS,
   BASE_PROP_NAMES,
@@ -396,15 +398,35 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {tab === 'Cast' && (
           <>
             <section className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className={labelCls}>Characters</h3>
-                <button
-                  type="button"
-                  onClick={onAddNPCs}
-                  className="text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
-                >
-                  + Add 5 NPCs
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <label className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer">
+                    <Upload className="w-3 h-3" />
+                    Import .GLB
+                    <input
+                      type="file"
+                      accept=".glb,.gltf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = URL.createObjectURL(file);
+                        const label = file.name.replace(/\.(glb|gltf)$/i, '');
+                        const typeKey = registerCustomGlbModel(label, url);
+                        onAddCharacter(typeKey);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={onAddNPCs}
+                    className="text-[11px] font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    + Add 5 NPCs
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {Object.entries(CHARACTER_PRESETS).map(([name, p]) => (

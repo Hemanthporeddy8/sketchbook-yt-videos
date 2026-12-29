@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type {
   CaptionLine,
   MocapFrame,
@@ -6,7 +6,144 @@ import type {
   ShotKeyframe,
   StageObject,
 } from '../types/studio';
-import type { CharacterRig } from './characterBuilder';
+import type { CharacterRig, GlbBoneSlot, GlbSkeletonRig } from './characterBuilder';
+
+const _glbEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+const _glbDelta = new THREE.Quaternion();
+const _glbParentWorld = new THREE.Quaternion();
+const _glbParentInv = new THREE.Quaternion();
+const _glbLocal = new THREE.Quaternion();
+
+function applyBoneWorldDelta(
+  slot: GlbBoneSlot | undefined,
+  rx: number,
+  ry: number,
+  rz: number,
+  blendWithParent = true,
+): void {
+  if (!slot) return;
+  if (Math.abs(rx) < 1e-4 && Math.abs(ry) < 1e-4 && Math.abs(rz) < 1e-4) {
+    slot.bone.quaternion.copy(slot.neutralLocalQuat);
+    return;
+  }
+  _glbEuler.set(rx, ry, rz, 'XYZ');
+  _glbDelta.setFromEuler(_glbEuler);
+  if (blendWithParent && slot.bone.parent) {
+    slot.bone.parent.getWorldQuaternion(_glbParentWorld);
+  } else {
+    _glbParentWorld.identity();
+  }
+  _glbParentInv.copy(_glbParentWorld).invert();
+  _glbLocal.copy(_glbParentInv).multiply(_glbDelta).multiply(_glbParentWorld).multiply(slot.neutralLocalQuat);
+  slot.bone.quaternion.copy(_glbLocal);
+}
+
+function applyGlbSkeletonPose(
+  mesh: THREE.Group,
+  r: CharacterRig,
+  glb: GlbSkeletonRig,
+  actName: string,
+): void {
+  // 1. Reset all slots cleanly before computing top-down parent world matrices
+  const slots = [glb.hips, glb.spine, glb.head, glb.aL, glb.aR, glb.eL, glb.eR, glb.lL, glb.lR, glb.kL, glb.kR];
+  for (let i = 0; i < slots.length; i++) {
+    const s = slots[i];
+    if (s) s.bone.quaternion.copy(s.neutralLocalQuat);
+  }
+
+  if (glb.hips) {
+    const dyMeters = r.hips.position.y - 1;
+    glb.hips.bone.position.set(
+      glb.hips.restLocalPos.x,
+      glb.hips.restLocalPos.y + dyMeters * glb.unitPerMeter,
+      glb.hips.restLocalPos.z,
+    );
+  }
+  glb.modelRoot.updateMatrixWorld(true);
+
+  // 2. Apply Hips & slight Spine counter-follow
+  if (glb.hips) {
+    applyBoneWorldDelta(glb.hips, r.hips.rotation.x, r.hips.rotation.y, r.hips.rotation.z);
+    glb.hips.bone.updateMatrixWorld(true);
+  }
+  if (glb.spine) {
+    applyBoneWorldDelta(
+      glb.spine,
+      r.head.rotation.x * 0.22 + (r.aL.rotation.x + r.aR.rotation.x) * 0.04,
+      r.head.rotation.y * 0.28,
+      r.hips.rotation.z * 0.2,
+    );
+    glb.spine.bone.updateMatrixWorld(true);
+  }
+
+  // 3. Apply Head
+  if (glb.head) {
+    applyBoneWorldDelta(glb.head, r.head.rotation.x * 0.85, r.head.rotation.y * 0.85, -r.head.rotation.z * 0.7);
+    glb.head.bone.updateMatrixWorld(true);
+  }
+
+  // 4. Arms (negate Z angle because anatomical LeftArm is +X while legacy proxy had Left at -X; remove idle +-0.12 offset)
+  const idleOffsetL = -0.12;
+  const idleOffsetR = 0.12;
+  if (glb.aL) {
+    const az = r.aL.rotation.z === idleOffsetL ? 0 : -(r.aL.rotation.z - idleOffsetL);
+    applyBoneWorldDelta(glb.aL, r.aL.rotation.x, r.aL.rotation.y, az);
+    glb.aL.bone.updateMatrixWorld(true);
+  }
+  if (glb.eL) {
+    applyBoneWorldDelta(glb.eL, r.eL.rotation.x, r.eL.rotation.y, -r.eL.rotation.z);
+    glb.eL.bone.updateMatrixWorld(true);
+  }
+  if (glb.aR) {
+    const az = r.aR.rotation.z === idleOffsetR ? 0 : -(r.aR.rotation.z - idleOffsetR);
+    applyBoneWorldDelta(glb.aR, r.aR.rotation.x, r.aR.rotation.y, az);
+    glb.aR.bone.updateMatrixWorld(true);
+  }
+  if (glb.eR) {
+    applyBoneWorldDelta(glb.eR, r.eR.rotation.x, r.eR.rotation.y, -r.eR.rotation.z);
+    glb.eR.bone.updateMatrixWorld(true);
+  }
+
+  // 5. Legs & Knees
+  if (glb.lL) {
+    applyBoneWorldDelta(glb.lL, r.lL.rotation.x, r.lL.rotation.y, -r.lL.rotation.z);
+    glb.lL.bone.updateMatrixWorld(true);
+  }
+  if (glb.kL) {
+    applyBoneWorldDelta(glb.kL, r.kL.rotation.x, r.kL.rotation.y, -r.kL.rotation.z);
+    glb.kL.bone.updateMatrixWorld(true);
+  }
+  if (glb.lR) {
+    applyBoneWorldDelta(glb.lR, r.lR.rotation.x, r.lR.rotation.y, -r.lR.rotation.z);
+    glb.lR.bone.updateMatrixWorld(true);
+  }
+  if (glb.kR) {
+    applyBoneWorldDelta(glb.kR, r.kR.rotation.x, r.kR.rotation.y, -r.kR.rotation.z);
+    glb.kR.bone.updateMatrixWorld(true);
+  }
+
+  // 6. Morph targets (lip-sync + smile + blink for ReadyPlayerMe & ARKit GLBs)
+  const mouthOpen = Math.max(0, Math.min(1, (r.mouth.scale.y - 0.05) * 5.2));
+  const eyeScale = r.eyes[0]?.scale.y ?? 0.12;
+  const blink = eyeScale < 0.04 ? 1 : 0;
+  const smile = actName === 'laugh' || actName === 'wave' || actName.includes('happy') ? 0.68 : 0.12;
+  for (let i = 0; i < glb.morphs.length; i++) {
+    const b = glb.morphs[i];
+    const inf = b.mesh.morphTargetInfluences;
+    if (!inf) continue;
+    if (b.mouthOpenIdx !== undefined) inf[b.mouthOpenIdx] = mouthOpen;
+    if (b.mouthSmileIdx !== undefined) inf[b.mouthSmileIdx] = smile;
+    if (b.blinkLIdx !== undefined) inf[b.blinkLIdx] = blink;
+    if (b.blinkRIdx !== undefined) inf[b.blinkRIdx] = blink;
+  }
+
+  // Slight natural posture fall
+  if (actName === 'fall') {
+    glb.modelRoot.position.y = mesh.position.y;
+  } else {
+    glb.modelRoot.position.y = 0;
+  }
+}
 
 const sn = Math.sin;
 
@@ -177,6 +314,7 @@ export function poseCharacter(
 
   mesh.position.set(p.x, 0, p.z);
   mesh.rotation.set(0, p.face ?? o.rot, 0);
+  mesh.scale.setScalar(o.scale ?? 1);
 
   // Reset joint transforms
   r.hips.rotation.set(0, 0, 0);
@@ -342,7 +480,11 @@ export function poseCharacter(
       o.take[frameIdx] = { ...liveMocap };
     }
   }
-  if (!d) return;
+  const glb = mesh.userData.glbRig as GlbSkeletonRig | undefined;
+  if (!d) {
+    if (glb) applyGlbSkeletonPose(mesh, r, glb, a);
+    return;
+  }
 
   if (d.h) {
     r.head.rotation.set(d.h[0], d.h[1], d.h[2]);
@@ -369,6 +511,7 @@ export function poseCharacter(
     ];
     pairs.forEach(([grp, z]) => grp.rotation.set(0, 0, z));
   }
+  if (glb) applyGlbSkeletonPose(mesh, r, glb, a);
 }
 
 export function evaluateCamera(
