@@ -18,7 +18,7 @@ export const CLOTH = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#06b6d4", "#3
 export const SHOE_COLORS = ["#111827", "#78350f", "#f8fafc", "#dc2626", "#2563eb"];
 export const EYE_COLORS = ["#1f2937", "#2563eb", "#16a34a", "#92400e", "#7c3aed", "#0891b2"];
 export const HAIR_STYLES = ["Bald", "Short", "Long", "Spiky", "Bun", "Afro", "Ponytail", "Curly", "Dreadlocks", "Bob cut", "Mohawk"];
-export const HATS = ["None", "Cap", "Top hat", "Crown", "Beanie", "Cowboy", "Knight Helmet", "Wizard Hat"];
+export const HATS = ["None", "Cap", "Top hat", "Crown", "Beanie", "Cowboy", "Knight Helmet", "Wizard Hat", "Village Turban"];
 
 export const OUTFIT_OPTIONS = [
   { value: 0, label: "👕 Casual Separates (Shirt & Pants)" },

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Header } from "./ui/Header";
 import { useStore } from "./store";
 import { Studio2D } from "./twod/Studio2D";
+import { Studio3DFlat } from "./threedflat/Studio3DFlat";
 import { DirectorStageWorkspace } from "./mocaplab/StudioWorkspaces";
 import { DisplayScreen } from "./ui/DisplayScreen";
 import { roomSync } from "./sync/roomSync";
@@ -35,6 +36,8 @@ export default function App() {
         <DirectorStageWorkspace stageKind="3d" />
       ) : mode === "live2d" ? (
         <DirectorStageWorkspace stageKind="2d" />
+      ) : mode === "3dflat" ? (
+        <Studio3DFlat />
       ) : (
         <Studio2D />
       )}

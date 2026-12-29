@@ -322,6 +322,14 @@ function hatArt(a: Appearance, style: ArtStyle2D) {
           <rect x={-36} y={-104} width={72} height={11} rx={2} fill="#facc15" stroke={stroke} strokeWidth={1.5} />
         </g>
       );
+    case 8: // Village Turban (Pagdi)
+      return (
+        <g>
+          <ellipse cx={0} cy={-96} rx={58} ry={22} fill={a.hatColor} stroke={stroke} strokeWidth={w} />
+          <path d="M -52 -92 Q 0 -116 52 -92" fill="none" stroke={shadeHex(a.hatColor, -0.25)} strokeWidth={5} strokeLinecap="round" />
+          <path d="M -46 -104 Q 0 -122 46 -104" fill="none" stroke={a.accentColor || "#f8fafc"} strokeWidth={3.5} strokeLinecap="round" />
+        </g>
+      );
     default:
       return null;
   }

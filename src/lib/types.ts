@@ -150,6 +150,7 @@ export type Mode =
   | "film"
   | "sandbox"
   | "2d"
+  | "3dflat"
   | "autodraft"
   | "studio2d"
   | "live3d"
