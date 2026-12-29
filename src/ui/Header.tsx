@@ -1,18 +1,14 @@
 import { useEffect, useState } from "react";
 import {
-  Box,
   Camera,
   Circle,
   Clapperboard,
   Download,
-  Film,
   Image as ImageIcon,
   Pause,
   Pencil,
   Play,
   RotateCcw,
-  Scissors,
-  Sparkles,
   Tv,
   Undo2,
   Video,
@@ -26,7 +22,6 @@ import { useStudio2d } from "../twod/store2d";
 import { exportStage2D } from "../twod/recorder2d";
 import { useAutoDraft, exportAutoDraftVideo } from "../autodraft/autodraftStore";
 import { useStudioPro2D, exportStudio2DVideo } from "../studio2d/studioStore";
-import { useStudioDirector } from "../mocaplab/studioDirectorStore";
 import { cn } from "../utils/cn";
 import type { Aspect } from "../lib/types";
 import { SecondScreenModal } from "../sync/SecondScreenModal";
@@ -106,8 +101,6 @@ export function Header() {
   const recSt2 = useStudioPro2D((s) => s.rec);
   const recSt2Label = useStudioPro2D((s) => s.recLabel);
   const resetSt2 = useStudioPro2D((s) => s.reset);
-
-  const takesCount = useStudioDirector((s) => s.takes.length);
 
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -195,21 +188,15 @@ export function Header() {
         </div>
       </div>
 
-      {/* Original 5 Animation Studios (Restored Intact) */}
+      {/* Animation & Live Mocap Modes */}
       <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
-        {modeBtn("film", "Film · 3D", Clapperboard, "bg-cyan-500 text-black")}
-        {modeBtn("sandbox", "Sandbox · 3D", Box, "bg-[#e87d0d] text-black")}
         {modeBtn("2d", "2D · flat", Pencil, "bg-fuchsia-500 text-black")}
-        {modeBtn("autodraft", "AutoDraft · 2D", Sparkles, "bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white")}
-        {modeBtn("studio2d", "Studio · 2D", Film, "bg-gradient-to-r from-amber-400 to-orange-500 text-black font-bold")}
       </div>
 
-      {/* Separate Live Mocap (2 Styles) + Video Editor + 4-Style Lab */}
+      {/* Live Mocap (2 Styles) */}
       <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-amber-400/30 bg-amber-500/[0.06] p-0.5">
         {modeBtn("live3d", "Live 3D", Video, "bg-amber-500 text-slate-950 font-bold")}
         {modeBtn("live2d", "Live 2D", Camera, "bg-amber-500 text-slate-950 font-bold")}
-        {modeBtn("editor", "Video Editor", Scissors, "bg-emerald-400 text-slate-950 font-bold", takesCount)}
-        {modeBtn("mocaplab", "4-Style Lab", Sparkles, "bg-white/20 text-white")}
       </div>
 
       {isFilm && (
