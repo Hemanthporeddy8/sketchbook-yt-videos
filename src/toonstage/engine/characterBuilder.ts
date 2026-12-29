@@ -20,6 +20,21 @@ export interface CharacterRig {
 
 const GOLD = '#ffca28';
 
+const TORSO_LATHE_GEO = (() => {
+  const pts = [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.24, 0.04),
+    new THREE.Vector2(0.26, 0.25),
+    new THREE.Vector2(0.32, 0.56),
+    new THREE.Vector2(0.28, 0.72),
+    new THREE.Vector2(0.14, 0.8),
+    new THREE.Vector2(0, 0.8),
+  ];
+  const g = new THREE.LatheGeometry(pts, 18);
+  g.scale(1.06, 1, 0.72);
+  return g;
+})();
+
 function makeGroup(parent: THREE.Object3D, x: number, y: number, z: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
@@ -107,22 +122,12 @@ export function buildCharacterGroup(
   const skinShade = '#' + new THREE.Color(skin).multiplyScalar(0.84).getHexString();
   const blushColor = '#f28b82';
 
-  // Sculpted Anatomical Torso + Collar + Neck (instead of plain block/ball)
+  // Sculpted Anatomical Torso + Collar + Neck (cached LatheGeometry for zero rebuild overhead)
   if (!isRobo) {
-    const torsoPts = [
-      new THREE.Vector2(0, 0),
-      new THREE.Vector2(0.24, 0.04),
-      new THREE.Vector2(0.26, 0.25),
-      new THREE.Vector2(0.32, 0.56),
-      new THREE.Vector2(0.28, 0.72),
-      new THREE.Vector2(0.14, 0.8),
-      new THREE.Vector2(0, 0.8),
-    ];
     const torsoMesh = new THREE.Mesh(
-      new THREE.LatheGeometry(torsoPts, 20),
+      TORSO_LATHE_GEO,
       getCartoonMaterial(shirt, { roughness: 0.76, metalness: 0.02 }),
     );
-    torsoMesh.scale.set(1.06, 1, 0.72);
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
     hips.add(torsoMesh);

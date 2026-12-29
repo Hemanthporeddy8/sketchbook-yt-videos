@@ -31,7 +31,7 @@ export class StageEnvironment {
     this.sunLight = new THREE.DirectionalLight('#fff4dc', 1.55);
     this.sunLight.position.set(8, 13, 9);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 1;
     this.sunLight.shadow.camera.far = 48;
     Object.assign(this.sunLight.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 });

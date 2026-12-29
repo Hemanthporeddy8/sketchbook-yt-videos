@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { PropPartDef, SceneData, StageObject } from '../types/studio';
 import { captionAt, evaluateCamera, lastAt, poseCharacter } from './animation';
 import { StudioAudio } from './audio';
@@ -62,6 +61,8 @@ export class ToonStageEngine {
   private isSoftwareGl: boolean;
 
   private meshes = new Map<number, THREE.Group>();
+  private motionNodes: THREE.Object3D[] = [];
+  private dirty = true;
   private audio = new StudioAudio();
   public mocap = new MocapController();
 
@@ -120,18 +121,15 @@ export class ToonStageEngine {
     this.glRenderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     this.glRenderer.outputColorSpace = THREE.SRGBColorSpace;
     this.glRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.glRenderer.toneMappingExposure = 1.08;
+    this.glRenderer.toneMappingExposure = 1.06;
     this.glRenderer.shadowMap.enabled = !this.isSoftwareGl;
     this.glRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(this.glRenderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
 
     const maxAniso = this.glRenderer.capabilities.getMaxAnisotropy();
     this.camera = new THREE.PerspectiveCamera(40, initialTall ? 9 / 16 : 16 / 9, 0.1, 200);
@@ -236,8 +234,21 @@ export class ToonStageEngine {
       }
     }
 
-    this.env.update(this.playing ? this.time : now / 1000);
-    this.renderFrame();
+    const isRec = Boolean(this.recorder && this.recorder.state === 'recording');
+    const needsFrame =
+      this.dirty ||
+      this.playing ||
+      this.mocap.active ||
+      this.dragState !== null ||
+      isRec;
+
+    if (needsFrame) {
+      this.dirty = false;
+      if (this.playing) {
+        this.env.update(this.time);
+      }
+      this.renderFrame();
+    }
     this.scheduleNextTick();
   }
 
@@ -266,11 +277,13 @@ export class ToonStageEngine {
     if (rebuild) {
       this.rebuildObjects();
     }
+    this.dirty = true;
   }
 
   public setTime(t: number): void {
     this.time = Math.max(0, Math.min(this.getDuration(), t));
     this.freeCam = null;
+    this.dirty = true;
     this.cb.onTimeUpdate(this.time);
   }
 
@@ -283,6 +296,7 @@ export class ToonStageEngine {
       this.freeCam = null;
     }
     this.playing = playing;
+    this.dirty = true;
     this.cb.onPlayStateChange(playing);
   }
 
@@ -314,18 +328,22 @@ export class ToonStageEngine {
 
   public setGrid(on: boolean): void {
     this.gridOn = on;
+    this.dirty = true;
   }
 
   public setMocapArmed(armed: boolean): void {
     this.mocapArmed = armed;
+    this.dirty = true;
   }
 
   public resetFreeCam(): void {
     this.freeCam = null;
+    this.dirty = true;
   }
 
   public zoomCamera(factor: number): void {
     this.orbit(0, 0, factor);
+    this.dirty = true;
   }
 
   public setAspect(tall: boolean): void {
@@ -337,6 +355,7 @@ export class ToonStageEngine {
     this.glRenderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.dirty = true;
   }
 
   public startPinPath(): boolean {
@@ -349,6 +368,7 @@ export class ToonStageEngine {
     this.pins = [];
     this.setPlaying(false);
     this.freeCam = [0, 14, 10, 0, 0, 0];
+    this.dirty = true;
     this.cb.onToast('Click the stage grid to drop path pins, then click Finish Path.');
     return true;
   }
@@ -381,6 +401,7 @@ export class ToonStageEngine {
     }
     this.pins = [];
     this.freeCam = null;
+    this.dirty = true;
     return false;
   }
 
@@ -388,6 +409,7 @@ export class ToonStageEngine {
     this.pinMode = false;
     this.pins = [];
     this.freeCam = null;
+    this.dirty = true;
   }
 
   public async startExport(): Promise<void> {
@@ -486,6 +508,7 @@ export class ToonStageEngine {
       this.scene.remove(m);
     });
     this.meshes.clear();
+    this.motionNodes = [];
 
     for (const o of this.sceneData.objs) {
       let group: THREE.Group | null = null;
@@ -502,9 +525,13 @@ export class ToonStageEngine {
       }
       if (!group) continue;
       group.userData.id = o.id;
+      group.traverse((n) => {
+        if (n.userData.mo) this.motionNodes.push(n);
+      });
       this.scene.add(group);
       this.meshes.set(o.id, group);
     }
+    this.dirty = true;
   }
 
   private orbit(yawDelta: number, pitchDelta: number, zoomFactor: number): void {
@@ -524,6 +551,7 @@ export class ToonStageEngine {
       v[4],
       v[5],
     ];
+    this.dirty = true;
   }
 
   public panCamera(dxPx: number, dyPx: number): void {
@@ -545,6 +573,7 @@ export class ToonStageEngine {
       Math.max(0, v[4] + moveY),
       v[5] + moveZ,
     ];
+    this.dirty = true;
   }
 
   private updatePointerNdc(e: PointerEvent): void {
@@ -596,6 +625,7 @@ export class ToonStageEngine {
       const pt = this.hitGround();
       if (pt) {
         this.pins.push([Math.round(pt.x * 2) / 2, Math.round(pt.z * 2) / 2]);
+        this.dirty = true;
       }
       return;
     }
@@ -649,6 +679,7 @@ export class ToonStageEngine {
       this.cb.onSceneMutated({ ...this.sceneData, objs: [...this.sceneData.objs] }, true);
     }
     this.dragState = null;
+    this.dirty = true;
   };
 
   private onWheel = (e: WheelEvent): void => {
@@ -679,17 +710,20 @@ export class ToonStageEngine {
     const live = this.mocap.sample();
     const cap = captionAt(this.sceneData.caps, this.time);
 
-    // Animate prop motion parts (Spin / Slide / Pump / Swing)
-    const moTime = this.playing ? this.time : performance.now() / 1000;
-    this.scene.traverse((node) => {
-      const mo = node.userData.mo as number | undefined;
-      if (!mo) return;
-      const base = node.userData.basePos as THREE.Vector3;
-      if (mo === 1) node.rotation.z = moTime * 3;
-      else if (mo === 2) node.position.x = base.x + Math.sin(moTime * 3) * 0.5;
-      else if (mo === 3) node.position.y = base.y + Math.sin(moTime * 5) * 0.3;
-      else if (mo === 4) node.rotation.z = Math.sin(moTime * 3) * 0.8;
-    });
+    // Animate cached motion parts without expensive full scene.traverse every frame
+    if (this.motionNodes.length > 0 && (this.playing || this.dirty)) {
+      const moTime = this.time;
+      for (let i = 0; i < this.motionNodes.length; i++) {
+        const node = this.motionNodes[i];
+        const mo = node.userData.mo as number | undefined;
+        if (!mo) continue;
+        const base = node.userData.basePos as THREE.Vector3;
+        if (mo === 1) node.rotation.z = moTime * 3;
+        else if (mo === 2) node.position.x = base.x + Math.sin(moTime * 3) * 0.5;
+        else if (mo === 3) node.position.y = base.y + Math.sin(moTime * 5) * 0.3;
+        else if (mo === 4) node.rotation.z = Math.sin(moTime * 3) * 0.8;
+      }
+    }
 
     // Update all stage objects
     for (const o of this.sceneData.objs) {
