@@ -19,10 +19,13 @@ import {
 } from 'lucide-react';
 import { registerCustomGlbModel } from '../engine/characterBuilder';
 import {
+  ANIMAL_PRESETS,
   ARM_KEYS,
   BASE_PROP_NAMES,
   BASE_SHOTS,
+  BODY_BASES,
   CHARACTER_PRESETS,
+  DRESS_PATTERNS,
   EXTRA_SHOTS,
   FACE_KEYS,
   getDisplayName,
@@ -71,6 +74,7 @@ interface InspectorPanelProps {
   onRotateSelected: () => void;
   onSetFacing: (angle: number) => void;
   onScaleSelected: (scale: number) => void;
+  onRedressSelected?: (typeName: string) => void;
   onDuplicateSelected: () => void;
   onDeleteSelected: () => void;
   onApplyAction: (
@@ -154,6 +158,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onRotateSelected,
   onSetFacing,
   onScaleSelected,
+  onRedressSelected,
   onDuplicateSelected,
   onDeleteSelected,
   onApplyAction,
@@ -176,9 +181,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const [propSearch, setPropSearch] = useState('');
   const [charName, setCharName] = useState('');
   const [skinIdx, setSkinIdx] = useState(1);
-  const [outfitIdx, setOutfitIdx] = useState(0);
-  const [c1, setC1] = useState('#ff9933');
-  const [c2, setC2] = useState('#8e24aa');
+  const [outfitIdx, setOutfitIdx] = useState(2);
+  const [bodyIdx, setBodyIdx] = useState(0);
+  const [patternIdx, setPatternIdx] = useState(2);
+  const [c1, setC1] = useState('#dc2626');
+  const [c2, setC2] = useState('#f59e0b');
+  const [hairColor, setHairColor] = useState('#1c1512');
   const [sizeIdx, setSizeIdx] = useState(1);
   const [jwSelected, setJwSelected] = useState<number[]>([]);
 
@@ -246,10 +254,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const customPropNames = useMemo(() => Object.keys(customProps), [customProps]);
 
-  const handleCreateCustomChar = () => {
+  const buildCustomCharCode = () => {
     const nm = (charName.trim().replace(/~/g, '') || OUTFITS[outfitIdx]).slice(0, 18);
-    const code = [nm, skinIdx, outfitIdx, c1, c2, jwSelected.join('.'), SIZE_SCALES[sizeIdx]].join('~');
-    onAddCharacter(code);
+    return [
+      nm,
+      skinIdx,
+      outfitIdx,
+      c1,
+      c2,
+      jwSelected.join('.'),
+      SIZE_SCALES[sizeIdx],
+      bodyIdx,
+      patternIdx,
+      hairColor,
+    ].join('~');
+  };
+
+  const handleCreateCustomChar = () => {
+    onAddCharacter(buildCustomCharCode());
     setCharName('');
   };
 
@@ -446,8 +468,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
             </section>
 
+            <section className="space-y-2 pt-3 border-t border-neutral-200 dark:border-white/[0.07]">
+              <h3 className={labelCls}>Rigged Animals</h3>
+              <div className="grid grid-cols-3 gap-1.5">
+                {Object.entries(ANIMAL_PRESETS).map(([name, a]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => onAddCharacter(name)}
+                    className="flex items-center gap-2 h-8 px-2.5 rounded-lg bg-neutral-100 dark:bg-white/[0.06] hover:bg-neutral-200 dark:hover:bg-white/12 text-xs font-medium text-neutral-800 dark:text-neutral-100 transition-colors cursor-pointer"
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                      style={{ backgroundColor: a.color }}
+                    />
+                    <span className="truncate">{name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+
             <section className="space-y-2.5 pt-3.5 border-t border-neutral-200 dark:border-white/[0.07]">
-              <h3 className={labelCls}>Custom Character</h3>
+              <h3 className={labelCls}>Custom Character & Dress Designer</h3>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={charName}
@@ -456,13 +498,40 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   className={inputCls}
                 />
                 <select
+                  value={bodyIdx}
+                  onChange={(e) => setBodyIdx(Number(e.target.value))}
+                  className={selectCls}
+                  title="Base 3D body silhouette"
+                >
+                  {BODY_BASES.map((b, i) => (
+                    <option key={b} value={i}>
+                      Body: {b}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select
                   value={outfitIdx}
                   onChange={(e) => setOutfitIdx(Number(e.target.value))}
                   className={selectCls}
+                  title="3D Dress silhouette"
                 >
                   {OUTFITS.map((o, i) => (
                     <option key={o} value={i}>
-                      {o}
+                      Dress: {o}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={patternIdx}
+                  onChange={(e) => setPatternIdx(Number(e.target.value))}
+                  className={selectCls}
+                  title="Fabric weave & pattern"
+                >
+                  {DRESS_PATTERNS.map((p, i) => (
+                    <option key={p} value={i}>
+                      {p}
                     </option>
                   ))}
                 </select>
@@ -488,15 +557,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     type="color"
                     value={c1}
                     onChange={(e) => setC1(e.target.value)}
-                    title="Main outfit color"
-                    className="w-7 h-7 rounded cursor-pointer bg-transparent border-0"
+                    title="Primary Dress Color"
+                    className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
                   />
                   <input
                     type="color"
                     value={c2}
                     onChange={(e) => setC2(e.target.value)}
-                    title="Secondary color"
-                    className="w-7 h-7 rounded cursor-pointer bg-transparent border-0"
+                    title="Secondary Dress / Trim Color"
+                    className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
+                  />
+                  <input
+                    type="color"
+                    value={hairColor}
+                    onChange={(e) => setHairColor(e.target.value)}
+                    title="Hair / Beard Color"
+                    className="w-6 h-6 rounded cursor-pointer bg-transparent border-0"
                   />
                   <select
                     value={sizeIdx}
@@ -532,14 +608,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 })}
               </div>
 
-              <button
-                type="button"
-                onClick={handleCreateCustomChar}
-                className="w-full h-8 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-neutral-950 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Create Character
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCreateCustomChar}
+                  className="h-8 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-neutral-950 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Create Character
+                </button>
+                <button
+                  type="button"
+                  disabled={!selectedObj?.char || !onRedressSelected}
+                  onClick={() => onRedressSelected?.(buildCustomCharCode())}
+                  className="h-8 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                  title="Re-dress the currently selected character with this custom outfit & pattern"
+                >
+                  Apply to Selected
+                </button>
+              </div>
             </section>
 
             <section className="space-y-2 pt-3.5 border-t border-neutral-200 dark:border-white/[0.07]">

@@ -6,7 +6,7 @@ import type {
   ShotKeyframe,
   StageObject,
 } from '../types/studio';
-import type { CharacterRig, GlbBoneSlot, GlbSkeletonRig } from './characterBuilder';
+import type { AnimalClipRig, CharacterRig, GlbBoneSlot, GlbSkeletonRig } from './characterBuilder';
 
 const _glbEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _glbDelta = new THREE.Quaternion();
@@ -51,14 +51,8 @@ function applyGlbSkeletonPose(
     if (s) s.bone.quaternion.copy(s.neutralLocalQuat);
   }
 
-  if (glb.hips) {
-    const dyMeters = r.hips.position.y - 1;
-    glb.hips.bone.position.set(
-      glb.hips.restLocalPos.x,
-      glb.hips.restLocalPos.y + dyMeters * glb.unitPerMeter,
-      glb.hips.restLocalPos.z,
-    );
-  }
+  const dyMeters = Math.max(-0.55, r.hips.position.y - 1);
+  glb.modelRoot.position.y = actName === 'fall' ? mesh.position.y : dyMeters;
   glb.modelRoot.updateMatrixWorld(true);
 
   // 2. Apply Hips & slight Spine counter-follow
@@ -137,12 +131,45 @@ function applyGlbSkeletonPose(
     if (b.blinkRIdx !== undefined) inf[b.blinkRIdx] = blink;
   }
 
-  // Slight natural posture fall
-  if (actName === 'fall') {
-    glb.modelRoot.position.y = mesh.position.y;
-  } else {
-    glb.modelRoot.position.y = 0;
+  // Slight natural posture fall handled at modelRoot.y above
+}
+
+function applyAnimalAnimation(
+  mesh: THREE.Group,
+  animal: AnimalClipRig,
+  walkLevel: number,
+  actName: string,
+  evalT: number,
+): void {
+  const active =
+    walkLevel > 1 || actName === 'jump' || actName === 'dance' || actName === 'run'
+      ? (animal.runAction ?? animal.walkAction ?? animal.idleAction)
+      : walkLevel > 0 || actName === 'walk' || animal.isBird
+        ? (animal.walkAction ?? animal.idleAction)
+        : (animal.idleAction ?? animal.walkAction);
+
+  for (const act of [animal.idleAction, animal.walkAction, animal.runAction]) {
+    if (!act) continue;
+    if (act === active) {
+      if (!act.isRunning()) act.play();
+      act.enabled = true;
+      act.weight = 1;
+    } else {
+      act.enabled = false;
+      act.weight = 0;
+    }
   }
+
+  animal.mixer.setTime(Math.max(0, evalT));
+
+  if (animal.isBird) {
+    animal.modelRoot.position.y = Math.sin(evalT * 3.1) * 0.14;
+    animal.modelRoot.rotation.z = walkLevel > 0 ? Math.sin(evalT * 2.5) * 0.14 : Math.sin(evalT * 1.4) * 0.05;
+  } else {
+    animal.modelRoot.position.y = 0;
+    animal.modelRoot.rotation.z = 0;
+  }
+  void mesh;
 }
 
 const sn = Math.sin;
@@ -328,8 +355,21 @@ export function poseCharacter(
   r.kL.rotation.set(0, 0, 0);
   r.kR.rotation.set(0, 0, 0);
 
-  // Gentle idle breathing (suppressed when frozen)
-  r.hips.position.y = isFrozenPose ? 1 : 1 + sn(animT * 2.5) * 0.015;
+  const animal = mesh.userData.animalRig as AnimalClipRig | undefined;
+  if (animal) {
+    mesh.position.set(p.x, 0, p.z);
+    mesh.rotation.set(0, p.face ?? o.rot, 0);
+    mesh.scale.setScalar(o.scale ?? 1);
+    applyAnimalAnimation(mesh, animal, p.walk, a, evalT);
+    return;
+  }
+
+  // Gentle idle breathing + subtle weight shift (suppressed when frozen)
+  r.hips.position.y = isFrozenPose ? 1 : 1 + sn(animT * 2.2) * 0.012;
+  if (!isFrozenPose && a === 'idle' && !p.walk) {
+    r.hips.rotation.z = sn(animT * 1.1) * 0.02;
+    r.head.rotation.y = sn(animT * 0.7) * 0.06;
+  }
 
   let mouthY = 0.06;
   let mouthX = 0.22;
@@ -339,15 +379,19 @@ export function poseCharacter(
 
   if (p.walk) {
     const run = p.walk > 1;
-    const c = sn(evalT * (run ? 13 : 8));
-    const k = run ? 1.0 : 0.6;
+    const c = sn(evalT * (run ? 11.5 : 7.5));
+    const k = run ? 0.92 : 0.62;
     r.lL.rotation.x = c * k;
     r.lR.rotation.x = -c * k;
-    r.aL.rotation.x = -c * k;
-    r.aR.rotation.x = c * k;
-    r.kL.rotation.x = Math.max(0, -c);
-    r.kR.rotation.x = Math.max(0, c);
-    r.hips.position.y = 1 + Math.abs(c) * 0.07;
+    r.aL.rotation.x = -c * k * 0.72;
+    r.aR.rotation.x = c * k * 0.72;
+    r.eL.rotation.x = -0.25 - Math.max(0, -c) * (run ? 0.7 : 0.4);
+    r.eR.rotation.x = -0.25 - Math.max(0, c) * (run ? 0.7 : 0.4);
+    r.kL.rotation.x = Math.max(0, -c) * (run ? 1.1 : 0.75);
+    r.kR.rotation.x = Math.max(0, c) * (run ? 1.1 : 0.75);
+    r.hips.rotation.y = -c * (run ? 0.16 : 0.1);
+    r.hips.rotation.x = run ? 0.14 : 0.05;
+    r.hips.position.y = 1 + Math.abs(c) * (run ? 0.08 : 0.045);
   } else if (a.includes('|') && actKey) {
     const [ak, lk, hk, fk, spStr] = a.split('|');
     const sp = Number(spStr) || 1;
@@ -370,61 +414,76 @@ export function poseCharacter(
     brow = F[1];
     r.eyes.forEach((e) => (e.scale.y = F[2]));
   } else if (a === 'talk') {
-    r.aR.rotation.x = -0.6 + sn(animT * 4) * 0.25;
-    r.eR.rotation.x = -1;
-    r.head.rotation.x = sn(animT * 5) * 0.06;
+    r.aR.rotation.set(-0.48 + sn(animT * 4) * 0.2, 0, 0.24);
+    r.eR.rotation.x = -0.95 + sn(animT * 5) * 0.15;
+    r.aL.rotation.set(-0.22 + sn(animT * 3.1) * 0.12, 0, -0.2);
+    r.eL.rotation.x = -0.55;
+    r.head.rotation.x = sn(animT * 5) * 0.07;
+    r.head.rotation.y = sn(animT * 2.7) * 0.08;
   } else if (a === 'wave') {
-    r.aR.rotation.z = 2.5;
-    r.eR.rotation.z = sn(animT * 10) * 0.6;
+    r.aR.rotation.set(-0.15, 0, 2.35);
+    r.eR.rotation.z = sn(animT * 9) * 0.45;
   } else if (a === 'dance') {
     const c = sn(animT * 7);
-    r.hips.position.y = 1 + Math.abs(c) * 0.15;
-    r.hips.rotation.y = c * 0.4;
-    r.aL.rotation.z = -1.8 - c * 0.8;
-    r.aR.rotation.z = 1.8 - c * 0.8;
-    r.lL.rotation.z = Math.min(0, c) * 0.35;
-    r.lR.rotation.z = Math.max(0, c) * 0.35;
+    const beat = Math.abs(c);
+    r.hips.position.y = 1 + beat * 0.1;
+    r.hips.rotation.y = c * 0.34;
+    r.aL.rotation.set(-0.65 - beat * 0.25, 0, -0.55 - c * 0.35);
+    r.aR.rotation.set(-0.65 - beat * 0.25, 0, 0.55 - c * 0.35);
+    r.eL.rotation.set(-1.15, 0, 0.22);
+    r.eR.rotation.set(-1.15, 0, -0.22);
+    r.lL.rotation.x = -beat * 0.32;
+    r.lR.rotation.x = -Math.abs(Math.cos(animT * 3.5)) * 0.32;
+    r.kL.rotation.x = beat * 0.58;
+    r.kR.rotation.x = Math.abs(Math.cos(animT * 3.5)) * 0.58;
+    r.head.rotation.y = -c * 0.14;
+    r.head.rotation.z = c * 0.08;
   } else if (a === 'jump') {
-    r.hips.position.y = 1 + Math.abs(sn(animT * 5)) * 0.9;
-    r.aL.rotation.z = -2.6;
-    r.aR.rotation.z = 2.6;
+    r.hips.position.y = 1 + Math.abs(sn(animT * 5)) * 0.75;
+    r.aL.rotation.z = -2.35;
+    r.aR.rotation.z = 2.35;
   } else if (a === 'sit') {
-    r.hips.position.y = 0.72;
-    r.lL.rotation.x = -1.5;
-    r.lR.rotation.x = -1.5;
-    r.kL.rotation.x = 1.5;
-    r.kR.rotation.x = 1.5;
+    r.hips.position.y = 0.58;
+    r.lL.rotation.x = -1.45;
+    r.lR.rotation.x = -1.45;
+    r.kL.rotation.x = 1.45;
+    r.kR.rotation.x = 1.45;
+    r.aL.rotation.set(-0.25, 0, -0.18);
+    r.aR.rotation.set(-0.25, 0, 0.18);
+    r.eL.rotation.x = -0.5;
+    r.eR.rotation.x = -0.5;
   } else if (a === 'laugh') {
-    r.head.rotation.x = -0.25 + sn(animT * 14) * 0.08;
+    r.head.rotation.x = -0.22 + sn(animT * 14) * 0.08;
     mouthY = 0.18;
-    r.aL.rotation.x = -0.4;
-    r.aR.rotation.x = -0.4;
-    r.eL.rotation.x = -1.5;
-    r.eR.rotation.x = -1.5;
+    r.aL.rotation.set(-0.35, 0, -0.25);
+    r.aR.rotation.set(-0.35, 0, 0.25);
+    r.eL.rotation.x = -1.25;
+    r.eR.rotation.x = -1.25;
   } else if (a === 'cry') {
-    r.head.rotation.x = 0.4;
-    r.aL.rotation.x = -1;
-    r.aR.rotation.x = -1;
-    r.eL.rotation.x = -2;
-    r.eR.rotation.x = -2;
+    r.head.rotation.x = 0.35;
+    r.aL.rotation.set(-0.85, 0, -0.22);
+    r.aR.rotation.set(-0.85, 0, 0.22);
+    r.eL.rotation.x = -1.65;
+    r.eR.rotation.x = -1.65;
     brow = 0.35;
     mouthY = 0.13;
     r.eyes.forEach((e) => (e.scale.y = 0.02));
   } else if (a === 'angry') {
     brow = -0.45;
     r.head.rotation.y = sn(animT * 16) * 0.12;
-    r.aL.rotation.z = -0.6;
-    r.aR.rotation.z = 0.6;
-    r.eL.rotation.x = -1.2;
-    r.eR.rotation.x = -1.2;
+    r.aL.rotation.set(-0.25, 0, -0.52);
+    r.aR.rotation.set(-0.25, 0, 0.52);
+    r.eL.rotation.x = -1.1;
+    r.eR.rotation.x = -1.1;
   } else if (a === 'point') {
-    r.aR.rotation.x = -1.55;
+    r.aR.rotation.set(-1.52, 0, 0.15);
+    r.eR.rotation.x = -0.1;
   } else if (a === 'namaste') {
-    r.aL.rotation.set(-0.6, 0, 0.2);
-    r.aR.rotation.set(-0.6, 0, -0.2);
-    r.eL.rotation.set(-1.5, 0, 0.7);
-    r.eR.rotation.set(-1.5, 0, -0.7);
-    r.head.rotation.x = 0.2;
+    r.aL.rotation.set(-0.55, 0, 0.16);
+    r.aR.rotation.set(-0.55, 0, -0.16);
+    r.eL.rotation.set(-1.45, 0, 0.62);
+    r.eR.rotation.set(-1.45, 0, -0.62);
+    r.head.rotation.x = 0.18;
   } else if (a === 'fall' && actKey) {
     const f = Math.min(1, (animT - actKey.t) * 2);
     mesh.rotation.x = -1.5 * f;
@@ -514,29 +573,102 @@ export function poseCharacter(
   if (glb) applyGlbSkeletonPose(mesh, r, glb, a);
 }
 
+export interface CameraFocusTarget {
+  x: number;
+  z: number;
+  yaw: number;
+  headY: number;
+  scaleY: number;
+  centerX: number;
+  centerZ: number;
+  aspect: number;
+}
+
 export function evaluateCamera(
   shots: ShotKeyframe[],
   time: number,
-  focusPos: { x: number; z: number; scaleY: number },
+  focusPos: CameraFocusTarget,
   lastShotStart: number,
 ): [number, number, number, number, number, number] {
-  const { x, z, scaleY } = focusPos;
+  const { x, z, yaw, headY, centerX, centerZ, aspect } = focusPos;
+  const hY = Math.max(0.55, headY);
+  const chestY = hY * 0.74;
+  const midY = hY * 0.56;
+  const port = aspect < 1 ? 1.32 : 1.0;
+
+  // Subject's true facing unit vectors (+Z when yaw=0, +X is anatomical left)
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+
   const q = time * 0.52;
+  const zoomDist = Math.max(2.6, (8.6 - (time - lastShotStart) * 1.45) * port);
+
   const presets: Record<string, [number, number, number, number, number, number]> = {
-    Wide: [0, 3.6, 13.5, 0, 1.5, 0],
-    Close: [x, 2.2 * scaleY, z + 4.3, x, 1.85 * scaleY, z],
-    Side: [11.5, 3.1, 4.2, 0, 1.35, 0],
-    High: [0, 11.2, 9.2, 0, 0, 0],
-    Low: [2.2, 0.72, 9.2, 0, 1.8, 0],
-    Front: [x, 1.9, z + 6.2, x, 1.4, z],
-    Left: [x - 6.2, 2.1, z, x, 1.4, z],
-    Right: [x + 6.2, 2.1, z, x, 1.4, z],
-    Back: [x, 2.5, z - 6.2, x, 1.4, z],
-    Top: [x, 12.2, z + 0.15, x, 0, z],
-    Shoulder: [x + 1.35, 2.4, z - 2.7, x - 0.3, 1.6, z + 2],
-    Face: [x, 2.05 * scaleY, z + 2.55, x, 1.92 * scaleY, z],
-    Orbit: [x + sn(q) * 7.2, 3.1, z + Math.cos(q) * 7.2, x, 1.4, z],
-    Zoom: [x, 2.25, z + Math.max(3.2, 11.2 - (time - lastShotStart) * 2), x, 1.6, z],
+    Wide: [centerX, 3.2 * port, centerZ + 12.2 * port, centerX, 1.35, centerZ],
+    Close: [
+      x + (fx * 0.92 + rx * 0.36) * 3.1 * port,
+      chestY + 0.22,
+      z + (fz * 0.92 + rz * 0.36) * 3.1 * port,
+      x,
+      chestY + 0.08,
+      z,
+    ],
+    Face: [
+      x + fx * 1.28 * port,
+      hY * 0.96,
+      z + fz * 1.28 * port,
+      x,
+      hY * 0.93,
+      z,
+    ],
+    Front: [
+      x + fx * 4.5 * port,
+      midY + 0.38,
+      z + fz * 4.5 * port,
+      x,
+      midY + 0.12,
+      z,
+    ],
+    Left: [
+      x + rx * 4.8 * port,
+      midY + 0.45,
+      z + rz * 4.8 * port,
+      x,
+      midY + 0.1,
+      z,
+    ],
+    Right: [
+      x - rx * 4.8 * port,
+      midY + 0.45,
+      z - rz * 4.8 * port,
+      x,
+      midY + 0.1,
+      z,
+    ],
+    Back: [
+      x - fx * 4.6 * port,
+      hY * 0.85,
+      z - fz * 4.6 * port,
+      x,
+      midY + 0.18,
+      z,
+    ],
+    Shoulder: [
+      x - fx * 1.45 + rx * 0.68,
+      hY * 0.95,
+      z - fz * 1.45 + rz * 0.68,
+      x + fx * 3.2,
+      hY * 0.82,
+      z + fz * 3.2,
+    ],
+    Side: [centerX + 9.5 * port, 2.7, centerZ + 3.2 * port, centerX, 1.35, centerZ],
+    High: [centerX, 9.6 * port, centerZ + 8.2 * port, centerX, 0.4, centerZ],
+    Low: [x + rx * 1.8 * port + fx * 4.6 * port, 0.65, z + rz * 1.8 * port + fz * 4.6 * port, x, hY * 0.82, z],
+    Top: [x, 10.5 * port, z + 0.2, x, 0, z],
+    Orbit: [x + sn(q) * 5.6 * port, hY * 0.95, z + Math.cos(q) * 5.6 * port, x, midY + 0.15, z],
+    Zoom: [x + fx * zoomDist, chestY + 0.35, z + fz * zoomDist, x, chestY + 0.1, z],
   };
 
   const h = lastAt(shots, time) ?? { t: 0, s: 'Wide' };

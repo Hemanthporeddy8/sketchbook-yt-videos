@@ -12,6 +12,23 @@ export const CHARACTER_PRESETS: Record<string, CharacterPreset> = {
   Soldier: { skin: '#c08256', shirt: '#475569', pants: '#334155', hair: '#1e1b18', scale: 1.03, accent: '#f59e0b' },
 };
 
+export interface AnimalPreset {
+  model: string;
+  height: number;
+  hoverY: number;
+  color: string;
+  headFrac: number;
+  facingMinusZ?: boolean;
+}
+
+export const ANIMAL_PRESETS: Record<string, AnimalPreset> = {
+  Fox: { model: 'Fox.glb', height: 0.92, hoverY: 0, color: '#ea580c', headFrac: 0.78 },
+  Horse: { model: 'Horse.glb', height: 2.15, hoverY: 0, color: '#92400e', headFrac: 0.84 },
+  Parrot: { model: 'Parrot.glb', height: 0.68, hoverY: 1.85, color: '#16a34a', headFrac: 0.62 },
+  Flamingo: { model: 'Flamingo.glb', height: 1.05, hoverY: 1.65, color: '#ec4899', headFrac: 0.75 },
+  Stork: { model: 'Stork.glb', height: 0.95, hoverY: 2.0, color: '#e2e8f0', headFrac: 0.72 },
+};
+
 const B = 'box' as const;
 const U = 'tube' as const;
 const C = 'cone' as const;
@@ -410,6 +427,8 @@ export const SKIN_TONES = ['#f1c7a5', '#d9a577', '#b97a50', '#7a4a30'] as const;
 export const SKIN_LABELS = ['Fair', 'Wheat', 'Brown', 'Deep'] as const;
 export const SIZE_LABELS = ['Child', 'Adult', 'Tall'] as const;
 export const SIZE_SCALES = [0.72, 1, 1.15] as const;
+export const BODY_BASES = ['Male', 'Female', 'Hero', 'Cyber'] as const;
+export const DRESS_PATTERNS = ['Solid', 'Plaid Check', 'Zari Border', 'Stripes', 'Festive Dots', 'Silk Gradient'] as const;
 export const PROP_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
 export const PROP_FORMS = ['Normal', 'Tall', 'Wide'] as const;
 export const MOTION_MODES = ['Still', 'Spin', 'Slide', 'Pump', 'Swing'] as const;

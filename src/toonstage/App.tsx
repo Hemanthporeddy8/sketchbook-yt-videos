@@ -353,6 +353,19 @@ export default function App() {
     commitScene(next, false, false);
   };
 
+  const handleRedressSelected = (typeName: string) => {
+    if (!selectedObj || !selectedObj.char) {
+      showToast('Select a character on stage first.');
+      return;
+    }
+    const next = cloneScene(scene);
+    const target = next.objs.find((o) => o.id === selectedObj.id);
+    if (!target) return;
+    target.type = typeName;
+    commitScene(next, true, true);
+    showToast(`Applied custom look to ${target.type.split('~')[0]}.`);
+  };
+
   const handleApplyAction = (
     action: string,
     opts?: { dur?: number; mode?: ActionMode; freezeAt?: number },
@@ -988,6 +1001,7 @@ export default function App() {
             onRotateSelected={handleRotateSelected}
             onSetFacing={handleSetFacing}
             onScaleSelected={handleScaleSelected}
+            onRedressSelected={handleRedressSelected}
             onDuplicateSelected={handleDuplicateSelected}
             onDeleteSelected={() => selectedObj && handleDeleteObject(selectedObj.id)}
             onApplyAction={handleApplyAction}

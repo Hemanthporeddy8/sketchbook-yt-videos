@@ -777,13 +777,39 @@ export class ToonStageEngine {
     const isRecording = Boolean(this.recorder && this.recorder.state === 'recording');
     this.grid.visible = this.gridOn && !isRecording;
 
-    // Camera positioning
+    // Camera positioning (subject-facing aware + Shorts/16:9 adaptive framing)
     const activeShot = lastAt(this.sceneData.shots, this.time);
+    const focusObj = (activeShot?.id ? this.sceneData.objs.find((o) => o.id === activeShot.id) : undefined) ?? selObj;
     const focusMesh = (activeShot?.id ? this.meshes.get(activeShot.id) : undefined) ?? selMesh;
+
+    let cSumX = 0;
+    let cSumZ = 0;
+    let cCount = 0;
+    for (const o of this.sceneData.objs) {
+      if (!o.char) continue;
+      const m = this.meshes.get(o.id);
+      if (m) {
+        cSumX += m.position.x;
+        cSumZ += m.position.z;
+        cCount++;
+      }
+    }
+
+    const baseHeadY = typeof focusMesh?.userData.headY === 'number'
+      ? (focusMesh.userData.headY as number)
+      : focusObj?.char
+        ? 1.9
+        : 1.3;
+
     const focusPos = {
       x: focusMesh ? focusMesh.position.x : 0,
       z: focusMesh ? focusMesh.position.z : 0,
+      yaw: focusMesh ? focusMesh.rotation.y : 0,
+      headY: baseHeadY * (focusMesh ? focusMesh.scale.y : 1),
       scaleY: focusMesh ? focusMesh.scale.y : 1,
+      centerX: cCount > 0 ? cSumX / cCount : 0,
+      centerZ: cCount > 0 ? cSumZ / cCount : 0,
+      aspect: this.tall ? 9 / 16 : 16 / 9,
     };
 
     if (this.freeCam && !this.playing) {
@@ -877,7 +903,14 @@ export class ToonStageEngine {
       const speakerMesh = speaker ? this.meshes.get(speaker.id) : undefined;
       let drewCallout = false;
       if (speakerMesh) {
-        _projVec.set(speakerMesh.position.x, 1.95 * (speakerMesh.scale.y || 1), speakerMesh.position.z).project(this.camera);
+        const spHeadY = typeof speakerMesh.userData.headY === 'number'
+          ? (speakerMesh.userData.headY as number)
+          : 1.9;
+        _projVec.set(
+          speakerMesh.position.x,
+          (spHeadY + 0.08) * (speakerMesh.scale.y || 1),
+          speakerMesh.position.z,
+        ).project(this.camera);
         if (_projVec.z < 1 && _projVec.x > -0.95 && _projVec.x < 0.95 && _projVec.y > -0.9 && _projVec.y < 0.95) {
           const sx = ((_projVec.x + 1) / 2) * cw;
           const sy = ((1 - _projVec.y) / 2) * ch;

@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { CHARACTER_PRESETS, OUTFITS, SKIN_TONES } from './constants';
+import {
+  ANIMAL_PRESETS,
+  BODY_BASES,
+  CHARACTER_PRESETS,
+  JEWELRY,
+  OUTFITS,
+  SKIN_TONES,
+} from './constants';
 
 export interface CharacterRig {
   hips: THREE.Group;
@@ -50,6 +57,16 @@ export interface GlbSkeletonRig {
   morphs: GlbMorphTargetBinding[];
 }
 
+export interface AnimalClipRig {
+  modelRoot: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  idleAction?: THREE.AnimationAction;
+  walkAction?: THREE.AnimationAction;
+  runAction?: THREE.AnimationAction;
+  hoverY: number;
+  isBird: boolean;
+}
+
 export interface CharacterColorConfig {
   skin: string;
   shirt: string;
@@ -57,6 +74,9 @@ export interface CharacterColorConfig {
   hair: string;
   accent?: string;
   scale: number;
+  outfitName: string;
+  patternIdx: number;
+  jewelrySet: Set<string>;
   longDress?: boolean;
   turban?: boolean;
   mustache?: boolean;
@@ -79,8 +99,16 @@ const PRESET_TO_MODEL: Record<string, string> = {
   Soldier: `${DEFAULT_MODEL_BASE}Soldier.glb`,
 };
 
+const BODY_BASE_MODELS: Record<string, string> = {
+  Male: `${DEFAULT_MODEL_BASE}readyplayer.me.glb`,
+  Female: `${DEFAULT_MODEL_BASE}Michelle.glb`,
+  Hero: `${DEFAULT_MODEL_BASE}Soldier.glb`,
+  Cyber: `${DEFAULT_MODEL_BASE}Xbot.glb`,
+};
+
 const CUSTOM_GLB_URLS = new Map<string, string>();
 const GLTF_PROMISES = new Map<string, Promise<GLTF>>();
+const FABRIC_TEX_CACHE = new Map<string, THREE.CanvasTexture>();
 const loader = new GLTFLoader();
 
 export function registerCustomGlbModel(label: string, objectUrl: string): string {
@@ -100,10 +128,89 @@ function loadGlb(url: string): Promise<GLTF> {
 }
 
 export function preloadDefaultModels(): void {
-  const urls = new Set(Object.values(PRESET_TO_MODEL));
+  const urls = new Set([
+    ...Object.values(PRESET_TO_MODEL),
+    ...Object.values(ANIMAL_PRESETS).map((a) => `${DEFAULT_MODEL_BASE}${a.model}`),
+  ]);
   urls.forEach((u) => {
     void loadGlb(u).catch(() => undefined);
   });
+}
+
+function getFabricTexture(patternIdx: number, c1: string, c2: string, accent: string): THREE.CanvasTexture | null {
+  if (patternIdx <= 0) return null;
+  const key = `${patternIdx}|${c1}|${c2}|${accent}`;
+  const cached = FABRIC_TEX_CACHE.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = c1;
+  ctx.fillRect(0, 0, 256, 256);
+
+  if (patternIdx === 1) {
+    // Classic woven Plaid / Check (Village lungi & kurta)
+    ctx.globalAlpha = 0.48;
+    ctx.fillStyle = c2;
+    for (let i = 0; i < 256; i += 32) {
+      ctx.fillRect(i, 0, 12, 256);
+      ctx.fillRect(0, i, 256, 12);
+    }
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = accent;
+    for (let i = 16; i < 256; i += 32) {
+      ctx.fillRect(i, 0, 4, 256);
+      ctx.fillRect(0, i, 256, 4);
+    }
+  } else if (patternIdx === 2) {
+    // Rich Gold Zari Border + Silk Motif
+    const grad = ctx.createLinearGradient(0, 0, 256, 256);
+    grad.addColorStop(0, c1);
+    grad.addColorStop(0.7, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 206, 256, 50);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(0, 214, 256, 6);
+    ctx.fillRect(0, 238, 256, 6);
+  } else if (patternIdx === 3) {
+    // Crisp Tailored Stripes
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = c2;
+    for (let x = 0; x < 256; x += 24) {
+      ctx.fillRect(x, 0, 8, 256);
+    }
+  } else if (patternIdx === 4) {
+    // Festive Dots / Brocade
+    ctx.fillStyle = accent;
+    for (let y = 16; y < 256; y += 32) {
+      for (let x = (y % 64 === 16 ? 16 : 32); x < 256; x += 32) {
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Silk two-tone sheen gradient
+    const g = ctx.createLinearGradient(0, 0, 256, 256);
+    g.addColorStop(0, c1);
+    g.addColorStop(0.5, accent);
+    g.addColorStop(1, c2);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  FABRIC_TEX_CACHE.set(key, tex);
+  return tex;
 }
 
 function resolveCharacterConfig(typeName: string): CharacterColorConfig {
@@ -115,46 +222,74 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
       pants: '#1e293b',
       hair: '#18131d',
       scale: 1,
+      outfitName: 'Shirt',
+      patternIdx: 0,
+      jewelrySet: new Set(),
       modelUrl: customUrl,
       tintCloth: false,
     };
   }
 
   if (typeName.includes('~')) {
+    // Format from InspectorPanel:
+    // [nm, skinIdx, outfitIdx, c1, c2, jwDot, scale, bodyIdx?, patternIdx?, hairColor?]
     const parts = typeName.split('~');
-    const outfitIdx = Number(parts[1]) || 0;
-    const skinIdx = Number(parts[2]) || 0;
+    const skinIdx = Number(parts[1]) || 0;
+    const outfitIdx = Number(parts[2]) || 0;
     const outfitName = OUTFITS[outfitIdx] ?? 'Shirt';
     const c1 = parts[3] || '#3b82f6';
     const c2 = parts[4] || '#334155';
-    const sizeIdx = Number(parts[5]) || 2;
-    const scale = [0.7, 0.85, 1, 1.15, 1.32][sizeIdx] ?? 1;
+    const jwIndices = (parts[5] || '')
+      .split('.')
+      .filter(Boolean)
+      .map((s) => JEWELRY[Number(s)])
+      .filter(Boolean);
+    const jewelrySet = new Set(jwIndices);
+    const rawScale = Number(parts[6]);
+    const scale = Number.isFinite(rawScale) && rawScale > 0.3 && rawScale < 2.5 ? rawScale : 1;
+    const bodyIdx = Number(parts[7]);
+    const patternIdx = Number(parts[8]) || 0;
+    const hair = parts[9] || '#1c1512';
     const skin = SKIN_TONES[skinIdx] ?? '#c08256';
-    const isFemale = outfitName === 'Saree' || outfitName === 'Lehenga';
-    const modelUrl =
-      isFemale
-        ? PRESET_TO_MODEL.Priya
+    const isFemale = outfitName === 'Saree' || outfitName === 'Lehenga' || outfitName === 'Hanbok';
+
+    const baseKey = Number.isFinite(bodyIdx) && BODY_BASES[bodyIdx]
+      ? BODY_BASES[bodyIdx]
+      : isFemale
+        ? 'Female'
         : outfitName === 'Suit'
-          ? PRESET_TO_MODEL.Soldier
-          : PRESET_TO_MODEL.Ravi;
+          ? 'Hero'
+          : 'Male';
+
     return {
       skin,
       shirt: c1,
       pants: c2,
-      hair: '#1c1512',
-      accent: c2,
+      hair,
+      accent: '#f59e0b',
       scale,
+      outfitName,
+      patternIdx,
+      jewelrySet,
       longDress: isFemale,
-      turban: outfitName === 'Kurta' || outfitName === 'Dhoti' || outfitName === 'Sherwani' || outfitName === 'Thobe' || outfitName === 'Agbada',
-      mustache: outfitName === 'Kurta' || outfitName === 'Dhoti' || outfitName === 'Sherwani' || outfitName === 'Suit',
-      glasses: outfitName === 'Suit',
-      modelUrl,
+      turban: jewelrySet.has('Turban') || outfitName === 'Dhoti',
+      mustache: !isFemale && (outfitName === 'Kurta' || outfitName === 'Sherwani' || outfitName === 'Dhoti'),
+      glasses: jewelrySet.has('Glasses'),
+      modelUrl: BODY_BASE_MODELS[baseKey] ?? PRESET_TO_MODEL.Ravi,
       tintCloth: true,
     };
   }
 
   const preset = CHARACTER_PRESETS[typeName] ?? CHARACTER_PRESETS.Ravi;
   const modelUrl = PRESET_TO_MODEL[typeName] ?? PRESET_TO_MODEL.Ravi;
+  const jewelrySet = new Set<string>();
+  if (typeName === 'Farmer' || typeName === 'Elder') jewelrySet.add('Turban');
+  if (typeName === 'Elder') jewelrySet.add('Glasses');
+  if (typeName === 'Priya' || typeName === 'Aunty') {
+    jewelrySet.add('Bindi');
+    jewelrySet.add('Necklace');
+  }
+
   return {
     skin: preset.skin,
     shirt: preset.shirt,
@@ -162,6 +297,9 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
     hair: preset.hair,
     accent: preset.accent,
     scale: preset.scale,
+    outfitName: typeName === 'Farmer' ? 'Kurta' : 'Shirt',
+    patternIdx: typeName === 'Farmer' ? 1 : 0,
+    jewelrySet,
     longDress: preset.longDress,
     turban: typeName === 'Farmer' || typeName === 'Elder',
     mustache: typeName === 'Farmer' || typeName === 'Elder' || typeName === 'Uncle',
@@ -170,7 +308,7 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
     tintCloth:
       modelUrl.endsWith('readyplayer.me.glb') ||
       modelUrl.endsWith('Xbot.glb') ||
-      typeName === 'Aunty',
+      modelUrl.endsWith('Michelle.glb'),
   };
 }
 
@@ -218,14 +356,28 @@ function findBone(root: THREE.Object3D, candidates: string[]): THREE.Object3D | 
   return exact ?? partial;
 }
 
-function addHeadAccessories(headBone: THREE.Object3D, cfg: CharacterColorConfig): void {
-  headBone.updateMatrixWorld(true);
-  const headScaleGuess = 1;
+/** Computes world-to-bone scale factor so accessory/dress dimensions stay consistent in meters across 0.01-scaled Mixamo vs 1.0 RPM bones. */
+function getBoneUnitScale(bone: THREE.Object3D): number {
+  bone.updateMatrixWorld(true);
+  const ws = new THREE.Vector3();
+  bone.getWorldScale(ws);
+  return ws.y > 1e-5 ? 1 / ws.y : 1;
+}
 
-  if (cfg.turban) {
-    const turban = new THREE.Group();
+function addHeadAccessories(headBone: THREE.Object3D, cfg: CharacterColorConfig): void {
+  const u = getBoneUnitScale(headBone);
+  const group = new THREE.Group();
+  group.scale.setScalar(u);
+
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#fbbf24',
+    roughness: 0.24,
+    metalness: 0.88,
+  });
+
+  if (cfg.turban || cfg.jewelrySet.has('Turban')) {
     const fabricMat = new THREE.MeshStandardMaterial({
-      color: cfg.accent || '#e2e8f0',
+      color: cfg.accent || cfg.pants || '#e2e8f0',
       roughness: 0.82,
       metalness: 0.02,
     });
@@ -234,59 +386,231 @@ function addHeadAccessories(headBone: THREE.Object3D, cfg: CharacterColorConfig)
       roughness: 0.78,
       metalness: 0.02,
     });
-    const baseTorus = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.048, 14, 28), fabricMat);
+    const baseTorus = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.046, 14, 28), fabricMat);
     baseTorus.rotation.x = Math.PI / 2 - 0.12;
     baseTorus.position.set(0, 0.125, -0.005);
     baseTorus.castShadow = true;
-    turban.add(baseTorus);
+    group.add(baseTorus);
 
-    const wrap2 = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.042, 12, 24), bandMat);
+    const wrap2 = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.04, 12, 24), bandMat);
     wrap2.rotation.x = Math.PI / 2 + 0.14;
     wrap2.rotation.y = 0.25;
     wrap2.position.set(0, 0.165, -0.008);
     wrap2.castShadow = true;
-    turban.add(wrap2);
+    group.add(wrap2);
 
     const crown = new THREE.Mesh(new THREE.SphereGeometry(0.095, 18, 14), fabricMat);
     crown.scale.set(1.06, 0.72, 1.08);
     crown.position.set(0, 0.175, -0.005);
     crown.castShadow = true;
-    turban.add(crown);
-
-    turban.scale.setScalar(headScaleGuess);
-    headBone.add(turban);
+    group.add(crown);
   }
 
-  if (cfg.glasses) {
-    const gl = new THREE.Group();
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.25,
-      metalness: 0.85,
-    });
+  if (cfg.jewelrySet.has('Crown')) {
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.088, 0.045, 18), goldMat);
+    band.position.set(0, 0.17, 0);
+    group.add(band);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.052, 8), goldMat);
+      tip.position.set(Math.sin(a) * 0.088, 0.21, Math.cos(a) * 0.088);
+      group.add(tip);
+    }
+  }
+
+  if (cfg.glasses || cfg.jewelrySet.has('Glasses')) {
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.24, metalness: 0.85 });
     const lensMat = new THREE.MeshStandardMaterial({
       color: '#e0f2fe',
       roughness: 0.08,
       metalness: 0.15,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.36,
     });
     for (const side of [-1, 1]) {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.0032, 10, 22), frameMat);
       ring.position.set(side * 0.032, 0.055, 0.105);
-      gl.add(ring);
+      group.add(ring);
       const lens = new THREE.Mesh(new THREE.CircleGeometry(0.02, 16), lensMat);
       lens.position.set(side * 0.032, 0.055, 0.105);
-      gl.add(lens);
+      group.add(lens);
     }
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.0035, 0.004), frameMat);
     bridge.position.set(0, 0.058, 0.107);
-    gl.add(bridge);
-    headBone.add(gl);
+    group.add(bridge);
+  }
+
+  if (cfg.jewelrySet.has('Jhumkas')) {
+    for (const side of [-1, 1]) {
+      const bell = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.028, 12), goldMat);
+      bell.position.set(side * 0.085, 0.015, 0.01);
+      group.add(bell);
+    }
+  }
+
+  if (cfg.jewelrySet.has('Bindi')) {
+    const bindiMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4, metalness: 0.1 });
+    const bindi = new THREE.Mesh(new THREE.SphereGeometry(0.007, 10, 8), bindiMat);
+    bindi.position.set(0, 0.082, 0.104);
+    group.add(bindi);
+  }
+
+  if (cfg.jewelrySet.has('Maang tikka')) {
+    const tikka = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), goldMat);
+    tikka.position.set(0, 0.105, 0.098);
+    group.add(tikka);
+  }
+
+  if (cfg.jewelrySet.has('Nose ring')) {
+    const nath = new THREE.Mesh(new THREE.TorusGeometry(0.011, 0.0022, 8, 16), goldMat);
+    nath.position.set(-0.018, 0.025, 0.108);
+    group.add(nath);
+  }
+
+  if (group.children.length > 0) {
+    headBone.add(group);
+  }
+}
+
+function addCustomDressAttachments(
+  hipsBone: THREE.Object3D | undefined,
+  spineBone: THREE.Object3D | undefined,
+  foreArmL: THREE.Object3D | undefined,
+  foreArmR: THREE.Object3D | undefined,
+  cfg: CharacterColorConfig,
+): void {
+  const fabricTex = getFabricTexture(cfg.patternIdx, cfg.shirt, cfg.pants, cfg.accent || '#fbbf24');
+  const primaryMat = new THREE.MeshStandardMaterial({
+    color: fabricTex ? '#ffffff' : cfg.shirt,
+    map: fabricTex,
+    roughness: cfg.patternIdx === 5 ? 0.38 : 0.78,
+    metalness: cfg.patternIdx === 5 ? 0.18 : 0.03,
+    side: THREE.DoubleSide,
+  });
+  const secondaryMat = new THREE.MeshStandardMaterial({
+    color: cfg.pants,
+    roughness: 0.75,
+    metalness: 0.05,
+    side: THREE.DoubleSide,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#fbbf24',
+    roughness: 0.25,
+    metalness: 0.85,
+  });
+
+  if (hipsBone) {
+    const hu = getBoneUnitScale(hipsBone);
+    const hipDress = new THREE.Group();
+    hipDress.scale.setScalar(hu);
+
+    if (cfg.outfitName === 'Saree' || cfg.outfitName === 'Lehenga' || cfg.outfitName === 'Hanbok') {
+      // Flared knee-length traditional peplum drape + metallic kamarbandh waist belt (stays clean during walk/dance strides)
+      const isWide = cfg.outfitName === 'Lehenga' || cfg.outfitName === 'Hanbok';
+      const skirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.17, isWide ? 0.34 : 0.25, 0.48, 24, 1, true),
+        primaryMat,
+      );
+      skirt.position.set(0, -0.22, 0.01);
+      skirt.castShadow = true;
+      skirt.receiveShadow = true;
+      hipDress.add(skirt);
+
+      const belt = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.02, 10, 24), goldMat);
+      belt.rotation.x = Math.PI / 2;
+      belt.position.set(0, 0.02, 0);
+      hipDress.add(belt);
+    } else if (cfg.outfitName === 'Kurta' || cfg.outfitName === 'Sherwani' || cfg.outfitName === 'Thobe' || cfg.outfitName === 'Agbada') {
+      // Open-front/split-hem kurta/sherwani skirt tail around hips
+      const coatLen = cfg.outfitName === 'Thobe' ? 0.46 : 0.36;
+      const tunic = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.24, coatLen, 20, 1, true),
+        primaryMat,
+      );
+      tunic.position.set(0, -coatLen * 0.46, 0.005);
+      tunic.castShadow = true;
+      hipDress.add(tunic);
+
+      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 10, 24), secondaryMat);
+      sash.rotation.x = Math.PI / 2;
+      sash.position.set(0, 0.02, 0);
+      hipDress.add(sash);
+    } else if (cfg.outfitName === 'Kimono') {
+      const obi = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.15, 22), secondaryMat);
+      obi.position.set(0, 0.03, 0);
+      hipDress.add(obi);
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.25, 0.42, 22, 1, true), primaryMat);
+      wrap.position.set(0, -0.2, 0);
+      wrap.castShadow = true;
+      hipDress.add(wrap);
+    } else if (cfg.outfitName === 'Kilt' || cfg.outfitName === 'Dhoti') {
+      const wrap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.175, 0.23, 0.4, 22, 1, true),
+        cfg.outfitName === 'Dhoti' ? primaryMat : secondaryMat,
+      );
+      wrap.position.set(0, -0.18, 0);
+      wrap.castShadow = true;
+      hipDress.add(wrap);
+    }
+
+    if (hipDress.children.length > 0) {
+      hipsBone.add(hipDress);
+    }
+  }
+
+  if (spineBone) {
+    const su = getBoneUnitScale(spineBone);
+    const spineDress = new THREE.Group();
+    spineDress.scale.setScalar(su);
+
+    if (cfg.outfitName === 'Saree') {
+      // Diagonal draped Pallu sash across chest & left shoulder
+      const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.24), primaryMat);
+      pallu.position.set(0.03, 0.14, 0.02);
+      pallu.rotation.z = -0.58;
+      pallu.castShadow = true;
+      spineDress.add(pallu);
+    } else if (cfg.outfitName === 'Sherwani' || cfg.outfitName === 'Suit') {
+      // Tailored coat collar + front gold/silk tie or pocket square
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.24, 0.025), goldMat);
+      tie.position.set(0, 0.1, 0.125);
+      spineDress.add(tie);
+    } else if (cfg.outfitName === 'Agbada') {
+      // Flowing ceremonial cape over shoulders
+      const cape = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.04), primaryMat);
+      cape.position.set(0, 0.05, -0.14);
+      cape.castShadow = true;
+      spineDress.add(cape);
+    }
+
+    if (cfg.jewelrySet.has('Necklace')) {
+      const neck = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 10, 22), goldMat);
+      neck.rotation.x = Math.PI / 2 - 0.15;
+      neck.position.set(0, 0.25, 0.02);
+      spineDress.add(neck);
+    }
+
+    if (spineDress.children.length > 0) {
+      spineBone.add(spineDress);
+    }
+  }
+
+  if (cfg.jewelrySet.has('Bangles')) {
+    for (const fa of [foreArmL, foreArmR]) {
+      if (!fa) continue;
+      const fu = getBoneUnitScale(fa);
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.009, 10, 18), goldMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.scale.setScalar(fu);
+      cuff.position.set(0, 0.19 * fu, 0);
+      fa.add(cuff);
+    }
   }
 }
 
 function applyMaterialLook(root: THREE.Object3D, cfg: CharacterColorConfig): void {
+  const fabricTex = getFabricTexture(cfg.patternIdx, cfg.shirt, cfg.pants, cfg.accent || '#fbbf24');
+
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -297,20 +621,20 @@ function applyMaterialLook(root: THREE.Object3D, cfg: CharacterColorConfig): voi
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     const clonedMats = mats.map((orig) => {
       const m = orig.clone() as THREE.MeshStandardMaterial;
-      m.envMapIntensity = 0.85;
+      m.envMapIntensity = 0.88;
       const matName = (m.name || '').toLowerCase();
 
       if (matName.includes('wolf3d_skin')) {
         if (cfg.tintCloth) {
-          m.color.lerp(new THREE.Color(cfg.skin), 0.42);
+          m.color.lerp(new THREE.Color(cfg.skin), 0.48);
           m.roughness = 0.56;
         }
       } else if (matName.includes('wolf3d_outfit_top')) {
         if (cfg.tintCloth) {
-          m.map = null;
-          m.color.set(cfg.shirt);
-          m.roughness = 0.78;
-          m.metalness = 0.03;
+          m.map = fabricTex ?? null;
+          m.color.set(fabricTex ? '#ffffff' : cfg.shirt);
+          m.roughness = cfg.patternIdx === 5 ? 0.38 : 0.78;
+          m.metalness = cfg.patternIdx === 5 ? 0.18 : 0.03;
           m.needsUpdate = true;
         }
       } else if (matName.includes('wolf3d_outfit_bottom')) {
@@ -334,8 +658,13 @@ function applyMaterialLook(root: THREE.Object3D, cfg: CharacterColorConfig): voi
           mesh.visible = false;
         }
       } else if (matName.includes('wolf3d_headwear')) {
-        // Hide the default sports glasses when character wears village turban unless Doctor/Glasses
-        if (cfg.turban && !cfg.glasses) {
+        // Hide the default fedora hat when wearing custom Turban or Crown (or female/saree outfits)
+        if (
+          cfg.turban ||
+          cfg.jewelrySet.has('Turban') ||
+          cfg.jewelrySet.has('Crown') ||
+          (cfg.longDress && !cfg.glasses)
+        ) {
           mesh.visible = false;
         }
       } else if (matName.includes('beta_highlimbs')) {
@@ -349,7 +678,13 @@ function applyMaterialLook(root: THREE.Object3D, cfg: CharacterColorConfig): voi
         m.emissive.set(cfg.accent || '#0284c7');
         m.emissiveIntensity = 0.35;
       } else if (matName.includes('ch03_body') && cfg.tintCloth) {
-        m.color.lerp(new THREE.Color(cfg.shirt), 0.38);
+        if (fabricTex) {
+          m.map = fabricTex;
+          m.color.set('#ffffff');
+        } else {
+          m.color.lerp(new THREE.Color(cfg.shirt), 0.45);
+        }
+        m.needsUpdate = true;
       }
 
       return m;
@@ -396,13 +731,109 @@ function makeSlot(bone?: THREE.Object3D): GlbBoneSlot | undefined {
   };
 }
 
+function mountAnimalGlb(
+  wrapperGroup: THREE.Group,
+  gltf: GLTF,
+  typeName: string,
+  contactShadowTex: THREE.CanvasTexture,
+): void {
+  const preset = ANIMAL_PRESETS[typeName] ?? ANIMAL_PRESETS.Fox;
+  const old = wrapperGroup.getObjectByName('__glbModelRoot');
+  if (old) wrapperGroup.remove(old);
+
+  const cloned = SkeletonUtils.clone(gltf.scene);
+  cloned.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const clonedMats = mats.map((m) => {
+      const mat = m.clone() as THREE.MeshStandardMaterial;
+      mat.envMapIntensity = 0.85;
+      return mat;
+    });
+    mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
+  });
+
+  const modelRoot = new THREE.Group();
+  modelRoot.name = '__glbModelRoot';
+  modelRoot.add(cloned);
+
+  // Normalize animal bounds cleanly to preset.height
+  modelRoot.updateMatrixWorld(true);
+  const rawBox = new THREE.Box3().setFromObject(modelRoot);
+  const rawSize = new THREE.Vector3();
+  rawBox.getSize(rawSize);
+  const rawH = rawSize.y > 0.05 ? rawSize.y : 1;
+  cloned.scale.multiplyScalar(preset.height / rawH);
+
+  if (preset.facingMinusZ) {
+    cloned.rotation.y += Math.PI;
+  }
+
+  modelRoot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(cloned);
+  const center = new THREE.Vector3();
+  box.getCenter(center);
+  cloned.position.x -= center.x;
+  cloned.position.z -= center.z;
+  cloned.position.y -= box.min.y - preset.hoverY;
+
+  const mixer = new THREE.AnimationMixer(cloned);
+  const clips = gltf.animations || [];
+  const findClip = (re: RegExp) => clips.find((c) => re.test(c.name));
+  const idleClip = findClip(/survey|idle|stand/i) ?? clips[0];
+  const walkClip = findClip(/walk|trot|fly|horse|parrot|flamingo|stork/i) ?? clips[0];
+  const runClip = findClip(/run|gallop/i) ?? walkClip;
+
+  const idleAction = idleClip ? mixer.clipAction(idleClip) : undefined;
+  const walkAction = walkClip ? mixer.clipAction(walkClip) : undefined;
+  const runAction = runClip ? mixer.clipAction(runClip) : undefined;
+  idleAction?.play();
+
+  wrapperGroup.userData.animalRig = {
+    modelRoot,
+    mixer,
+    idleAction,
+    walkAction,
+    runAction,
+    hoverY: preset.hoverY,
+    isBird: preset.hoverY > 0.5,
+  } satisfies AnimalClipRig;
+  wrapperGroup.userData.headY = preset.hoverY + preset.height * preset.headFrac;
+
+  const shadowScale = Math.max(1.2, rawSize.z * (preset.height / rawH) * 0.9);
+  const oldShadow = wrapperGroup.getObjectByName('__contactShadow') as THREE.Mesh | undefined;
+  if (oldShadow) {
+    oldShadow.scale.setScalar(shadowScale / 1.48);
+  } else {
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(shadowScale, shadowScale),
+      new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: preset.hoverY > 0.5 ? 0.45 : 0.78,
+      }),
+    );
+    shadow.name = '__contactShadow';
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    shadow.userData.isHelper = true;
+    wrapperGroup.add(shadow);
+  }
+
+  wrapperGroup.add(modelRoot);
+}
+
 function mountGlbRig(
   wrapperGroup: THREE.Group,
   gltfScene: THREE.Object3D,
   cfg: CharacterColorConfig,
   contactShadowTex: THREE.CanvasTexture,
 ): void {
-  // Remove previous GLB if rebuilt
   const oldGlb = wrapperGroup.getObjectByName('__glbModelRoot');
   if (oldGlb) wrapperGroup.remove(oldGlb);
 
@@ -471,20 +902,7 @@ function mountGlbRig(
   if (head) {
     addHeadAccessories(head, cfg);
   }
-
-  // Estimate hips root-local unit-per-meter ratio for accurate vertical bounce/sit displacement
-  let unitPerMeter = 1;
-  if (hips) {
-    const pParent = new THREE.Vector3();
-    const pHips = new THREE.Vector3();
-    hips.parent?.getWorldPosition(pParent);
-    hips.getWorldPosition(pHips);
-    const parentWorldScale = new THREE.Vector3();
-    hips.parent?.getWorldScale(parentWorldScale);
-    if (parentWorldScale.y > 1e-5) {
-      unitPerMeter = 1 / parentWorldScale.y;
-    }
-  }
+  addCustomDressAttachments(hips, spine, eL, eR, cfg);
 
   // Collect facial morph targets (ReadyPlayerMe / ARKit / custom GLBs)
   const morphs: GlbMorphTargetBinding[] = [];
@@ -511,7 +929,7 @@ function mountGlbRig(
 
   const glbRig: GlbSkeletonRig = {
     modelRoot,
-    unitPerMeter,
+    unitPerMeter: 1,
     hips: makeSlot(hips),
     spine: makeSlot(spine),
     head: makeSlot(head),
@@ -527,8 +945,8 @@ function mountGlbRig(
   };
 
   wrapperGroup.userData.glbRig = glbRig;
+  wrapperGroup.userData.headY = targetHeight * 0.91;
 
-  // Ensure crisp contact shadow sits nicely under human shoes
   const existingShadow = wrapperGroup.getObjectByName('__contactShadow');
   if (!existingShadow) {
     const shadow = new THREE.Mesh(
@@ -556,10 +974,39 @@ export function buildCharacterGroup(
   onReady?: () => void,
 ): THREE.Group {
   const group = new THREE.Group();
-  const cfg = resolveCharacterConfig(typeName);
+  const animalPreset = ANIMAL_PRESETS[typeName];
   group.userData.r = createEmptyProxyRig(group);
 
-  // Subtle soft contact shadow right away while GLB resolves (~instant after 1st load)
+  if (animalPreset) {
+    group.userData.headY = animalPreset.hoverY + animalPreset.height * animalPreset.headFrac;
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.48, 1.48),
+      new THREE.MeshBasicMaterial({
+        map: contactShadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: animalPreset.hoverY > 0.5 ? 0.45 : 0.78,
+      }),
+    );
+    shadow.name = '__contactShadow';
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.012;
+    shadow.userData.isHelper = true;
+    group.add(shadow);
+
+    void loadGlb(`${DEFAULT_MODEL_BASE}${animalPreset.model}`)
+      .then((gltf) => {
+        if (group.userData.disposed) return;
+        mountAnimalGlb(group, gltf, typeName, contactShadowTex);
+        onReady?.();
+      })
+      .catch((err) => console.warn('Animal GLB load failed for', typeName, err));
+    return group;
+  }
+
+  const cfg = resolveCharacterConfig(typeName);
+  group.userData.headY = 2.08 * cfg.scale * 0.91;
+
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.48 * cfg.scale, 1.48 * cfg.scale),
     new THREE.MeshBasicMaterial({
