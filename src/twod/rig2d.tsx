@@ -26,6 +26,8 @@ export interface FigDom {
   bubble: SVGGElement | null;
   bubbleRect: SVGRectElement | null;
   bubbleText: SVGTextElement | null;
+  bubbleLine: SVGLineElement | null;
+  bubbleDot: SVGCircleElement | null;
 }
 
 const emptyDom = (s: Species): FigDom => ({
@@ -45,6 +47,8 @@ const emptyDom = (s: Species): FigDom => ({
   bubble: null,
   bubbleRect: null,
   bubbleText: null,
+  bubbleLine: null,
+  bubbleDot: null,
 });
 
 /** Live DOM handles for every character on the stage, keyed by actor id. */
@@ -1454,12 +1458,23 @@ export function applyFigure(d: FigDom, f: ActorFrame, groundY: number, scale: nu
   if (d.bubble && d.bubbleText && d.bubbleRect) {
     const top = d.species === "bird" || isAnimal(d.species) ? -180 : HEAD_TOP + (d.species === "girl" ? 6 : 0);
     if (f.bubble) {
-      const w = Math.min(560, 48 + f.bubble.length * 13);
+      const isCallout = f.bubbleStyle === "callout";
+      const txt = isCallout ? f.bubble.toUpperCase() : f.bubble;
+      const w = Math.min(560, 48 + txt.length * 13);
       d.bubble.setAttribute("display", "inline");
-      d.bubble.setAttribute("transform", `translate(${f.x} ${groundY + top * scale - 24})`);
+      d.bubble.setAttribute("transform", `translate(${f.x} ${groundY + top * scale - (isCallout ? 54 : 24)})`);
       d.bubbleRect.setAttribute("x", String(-w / 2));
       d.bubbleRect.setAttribute("width", String(w));
-      d.bubbleText.textContent = f.bubble;
+      d.bubbleRect.setAttribute("rx", isCallout ? "22" : "16");
+      d.bubbleRect.setAttribute("fill", isCallout ? "rgba(15, 23, 42, 0.94)" : "#ffffff");
+      d.bubbleRect.setAttribute("stroke", isCallout ? "rgba(255, 255, 255, 0.35)" : "#111827");
+      d.bubbleRect.setAttribute("stroke-width", isCallout ? "2" : "3");
+      d.bubbleText.setAttribute("fill", isCallout ? "#f8fafc" : "#111827");
+      d.bubbleText.textContent = txt;
+      if (d.bubbleLine && d.bubbleDot) {
+        d.bubbleLine.setAttribute("display", isCallout ? "inline" : "none");
+        d.bubbleDot.setAttribute("display", isCallout ? "inline" : "none");
+      }
     } else {
       d.bubble.setAttribute("display", "none");
     }
@@ -1565,6 +1580,8 @@ export function Figure2D({
         )}
       </g>
       <g ref={(el) => { d.bubble = el; }} display="none" style={{ pointerEvents: "none" }}>
+        <line ref={(el) => { d.bubbleLine = el; }} x1={0} y1={6} x2={0} y2={48} stroke="#ffffff" strokeWidth={2.5} display="none" />
+        <circle ref={(el) => { d.bubbleDot = el; }} cx={0} cy={48} r={5} fill="#facc15" stroke="#111827" strokeWidth={1.5} display="none" />
         <rect ref={(el) => { d.bubbleRect = el; }} x={-100} y={-40} width={200} height={46} rx={16} fill="#ffffff" stroke="#111827" strokeWidth={3} />
         <text
           ref={(el) => { d.bubbleText = el; }}
@@ -1572,8 +1589,8 @@ export function Figure2D({
           y={-17}
           textAnchor="middle"
           dominantBaseline="middle"
-          fontSize={24}
-          fontWeight={700}
+          fontSize={22}
+          fontWeight={800}
           fill="#111827"
           fontFamily="Inter, Arial, sans-serif"
         />

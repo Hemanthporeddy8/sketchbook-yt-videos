@@ -557,6 +557,7 @@ function ActionsTab() {
         phase: draft.phase,
         talk: false,
         say: draft.say,
+        bubbleStyle: draft.bubbleStyle,
       });
       return;
     }
@@ -574,6 +575,7 @@ function ActionsTab() {
       phase: draft.phase,
       talk: draft.talk,
       say: draft.say,
+      bubbleStyle: draft.bubbleStyle,
     });
   };
 
@@ -696,7 +698,15 @@ function ActionsTab() {
             </div>
           </>
         )}
-        <input value={draft.say} onChange={(e) => setDraft({ say: e.target.value })} placeholder="Speech bubble (optional)" className="w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-[#e87d0d]/70" />
+        <input value={draft.say} onChange={(e) => setDraft({ say: e.target.value })} placeholder="Speech bubble / callout (optional)" className="w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-[#e87d0d]/70" />
+        <Select
+          value={draft.bubbleStyle ?? "comic"}
+          onChange={(v) => setDraft({ bubbleStyle: v as "comic" | "callout" })}
+          options={[
+            { value: "comic", label: "💬 Comic Speech Bubble" },
+            { value: "callout", label: "📍 Pointer Callout Pin (Shorts)" },
+          ]}
+        />
         <button disabled={!actorId} onClick={add} className="w-full rounded-md bg-[#e87d0d] py-2 text-xs font-bold text-black hover:bg-[#ff9430] disabled:opacity-40">
           {actorId ? "Add to timeline at playhead" : "Select a character first"}
         </button>
@@ -1524,12 +1534,22 @@ function ClipEditor({ id }: { id: string }) {
       )}
       {!isRest && (
         <div className="space-y-1.5 rounded-lg border border-amber-500/20 bg-amber-500/5 p-2">
-          <Field label="Speech bubble">
+          <Field label="Speech / Callout Label">
             <input
               value={clip.say}
               onChange={(e) => p({ say: e.target.value })}
-              placeholder="e.g. Welcome to my house!"
+              placeholder="e.g. EMAYYA! or Welcome!"
               className="w-full rounded-md border border-white/10 bg-black/30 px-2 py-1.5 text-[11px] text-slate-100 outline-none focus:border-amber-400"
+            />
+          </Field>
+          <Field label="Label Style">
+            <Select
+              value={clip.bubbleStyle ?? "comic"}
+              onChange={(v) => p({ bubbleStyle: v as "comic" | "callout" })}
+              options={[
+                { value: "comic", label: "💬 Comic Speech Bubble" },
+                { value: "callout", label: "📍 Video Pointer Callout Pin" },
+              ]}
             />
           </Field>
           {clip.say?.trim() && (
@@ -1664,11 +1684,13 @@ function CameraClipEditor({ id }: { id: string }) {
   const p = (patch: Partial<CameraClip2D>) => patchCameraClip(id, patch);
 
   const shotOptions: { value: CamShot; label: string }[] = [
-    { value: "medium", label: "🎬 Medium Shot (Balanced Framing)" },
-    { value: "close", label: "🔍 Close Up (Face / Detail Focus)" },
+    { value: "face", label: "👁️ Face Close-Up (Extreme Head Focus)" },
+    { value: "close", label: "🔍 Chest & Face Close-Up" },
+    { value: "medium", label: "🎬 Two-Shot / Medium Framing" },
     { value: "wide", label: "🌐 Wide Angle (Full Environment)" },
-    { value: "tower", label: "🏙️ Tower / Sky Pan (Tilt from Ground to Top)" },
-    { value: "low", label: "📐 Low Angle (Worm's Eye View)" },
+    { value: "low", label: "📐 Low Hero Angle" },
+    { value: "side", label: "🎥 Dramatic Side / Reaction Cut" },
+    { value: "tower", label: "🚁 Drone / High Overhead Pan" },
     { value: "follow", label: "🏃 Track & Follow (Follows Movement)" },
     { value: "custom", label: "⚙️ Custom Position & Pan" },
   ];

@@ -9,7 +9,7 @@ import { OBJECT_PALETTES } from "./gen2d";
 import { clock2d, dimsOf, evalActor, evalCamera, evalObj, groundOf, projectDuration, sceneAt, sortedClips } from "./anim2d";
 import { setStageSvg } from "./recorder2d";
 import { fitAspect } from "../three/SceneView";
-import type { Obj2D } from "./types2d";
+import type { CamShot, Obj2D } from "./types2d";
 import { liveMocap2D } from "./mocap2d";
 import { voiceEngine } from "./voiceEngine";
 import { stopSpeaking } from "./speech2d";
@@ -148,6 +148,9 @@ export function Stage2D() {
   const patchActor = useStudio2d((s) => s.patchActor);
   const patchObject = useStudio2d((s) => s.patchObject);
   const cameraClips = useStudio2d((s) => s.cameraClips);
+  const liveCam = useStudio2d((s) => s.liveCam);
+  const setLiveCam = useStudio2d((s) => s.setLiveCam);
+  const addCameraClip = useStudio2d((s) => s.addCameraClip);
   const showRulerGrid = useStudio2d((s) => s.showRulerGrid);
   const setShowRulerGrid = useStudio2d((s) => s.setShowRulerGrid);
 
@@ -352,7 +355,7 @@ export function Stage2D() {
 
       // Dynamic 60fps camera pan & zoom
       if (svgRef.current) {
-        const cam = evalCamera(st.cameraClips, st.actors, st.objects, clock2d.t, st.aspect, st.clips);
+        const cam = evalCamera(st.cameraClips, st.actors, st.objects, clock2d.t, st.aspect, st.clips, st.liveCam);
         svgRef.current.setAttribute("viewBox", `${cam.vx} ${cam.vy} ${cam.vw} ${cam.vh}`);
       }
       uiAcc += dt;
@@ -621,19 +624,19 @@ export function Stage2D() {
             )}
           </svg>
         )}
-        <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1 rounded-md border border-white/10 bg-black/70 px-1.5 py-0.5 backdrop-blur-sm">
-            <span className="text-[10px] font-semibold tracking-wide text-slate-200">{aspect}</span>
-            <span className="text-slate-500">·</span>
-            <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${playing ? "bg-emerald-500 text-black" : "bg-[#e87d0d] text-black"}`}>
+        <div className="pointer-events-none absolute inset-x-1.5 top-1.5 flex flex-nowrap items-center justify-between gap-1 overflow-hidden">
+          <div className="flex shrink-0 items-center gap-1 rounded border border-white/10 bg-black/70 px-1.5 py-0.5 backdrop-blur-sm">
+            <span className="text-[9px] font-semibold tracking-wide text-slate-200">{aspect}</span>
+            <span className="text-[9px] text-slate-500">·</span>
+            <span className={`rounded px-1 py-0.5 text-[8px] font-bold tracking-wide ${playing ? "bg-emerald-500 text-black" : "bg-[#e87d0d] text-black"}`}>
               {playing ? "PLAY" : "EDIT"}
             </span>
           </div>
-          <div className="pointer-events-auto flex items-center gap-1 rounded-md border border-white/10 bg-black/70 p-0.5 backdrop-blur-sm">
-            {selPos && <span className="hidden sm:inline px-1.5 font-mono text-[10px] text-emerald-300">{selPos}</span>}
+          <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 rounded border border-white/10 bg-black/70 p-0.5 backdrop-blur-sm">
+            {selPos && <span className="hidden md:inline px-1 font-mono text-[9px] text-emerald-300">{selPos}</span>}
             <button
               onClick={() => setShowRulerGrid(!showRulerGrid)}
-              className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+              className={`rounded px-1.5 py-0.5 text-[9px] font-semibold transition ${
                 showRulerGrid ? "bg-amber-400 text-black font-bold" : "text-amber-200/80 hover:bg-white/10"
               }`}
               title="Toggle Scale Comparison Altitude Grid (0m - 828m)"
@@ -642,16 +645,77 @@ export function Stage2D() {
             </button>
             <button
               onClick={() => setShowRuler((v) => !v)}
-              className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${showRuler ? "bg-[#e87d0d] text-black font-bold" : "text-slate-300 hover:bg-white/10"}`}
+              className={`rounded px-1.5 py-0.5 text-[9px] font-semibold transition ${showRuler ? "bg-[#e87d0d] text-black font-bold" : "text-slate-300 hover:bg-white/10"}`}
               title="Show or hide XY position ruler"
             >
               Ruler
             </button>
-            <button onClick={toggleFull} className="flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-white/10" title="Fullscreen">
-              {full ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-              <span className="hidden sm:inline">{full ? "Exit" : "Fullscreen"}</span>
+            <button onClick={toggleFull} className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-semibold text-slate-200 hover:bg-white/10" title="Fullscreen">
+              {full ? <Minimize2 className="h-2.5 w-2.5" /> : <Maximize2 className="h-2.5 w-2.5" />}
+              <span className="hidden md:inline">{full ? "Exit" : "Full"}</span>
             </button>
           </div>
+        </div>
+
+        {/* Bottom-Center Quick Camera Angle Switcher + Cut Recorder */}
+        <div className="pointer-events-auto absolute bottom-2 left-1/2 -translate-x-1/2 flex max-w-[96%] items-center gap-1 overflow-x-auto rounded-lg border border-white/15 bg-black/75 px-1.5 py-1 backdrop-blur-md shadow-xl">
+          {(
+            [
+              { id: "wide", label: "Wide" },
+              { id: "medium", label: "2-Shot" },
+              { id: "close", label: "Chest Close" },
+              { id: "face", label: "Face Close" },
+              { id: "low", label: "Low Hero" },
+              { id: "side", label: "Side Cut" },
+              { id: "tower", label: "Drone" },
+            ] as { id: CamShot; label: string }[]
+          ).map((camBtn) => (
+            <button
+              key={camBtn.id}
+              onClick={() => {
+                const targetId =
+                  liveCam.targetId ||
+                  (selected?.kind === "actor" ? selected.id : actors[0]?.id);
+                setLiveCam({ shot: camBtn.id, targetId: camBtn.id === "wide" ? undefined : targetId });
+              }}
+              className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+                liveCam.shot === camBtn.id
+                  ? "bg-amber-400 text-black font-bold"
+                  : "text-slate-300 hover:bg-white/10 hover:text-white"
+              }`}
+              title={`Preview ${camBtn.label} camera angle`}
+            >
+              {camBtn.label}
+            </button>
+          ))}
+          <select
+            value={liveCam.targetId ?? ""}
+            onChange={(e) => setLiveCam({ targetId: e.target.value || undefined })}
+            className="shrink-0 rounded border border-white/15 bg-black/60 px-1.5 py-0.5 text-[10px] text-slate-200 outline-none"
+            title="Camera Focus Character"
+          >
+            <option value="">Stage Center</option>
+            {actors.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() =>
+              addCameraClip({
+                start: Math.round(clock2d.t * 10) / 10,
+                duration: 2.5,
+                shot: liveCam.shot,
+                targetId: liveCam.targetId,
+                smooth: true,
+              })
+            }
+            className="shrink-0 rounded bg-cyan-500/25 border border-cyan-400/50 px-2 py-0.5 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/40"
+            title="Pin this camera angle to the Camera timeline track at the playhead"
+          >
+            + Cut
+          </button>
         </div>
       </div>
     </div>

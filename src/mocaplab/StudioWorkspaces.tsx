@@ -88,10 +88,13 @@ const ACTION_LIST: { id: ActionPreset; label: string }[] = [
 ];
 
 const DIRECTOR_CAMS: { id: DirectorCameraId; label: string }[] = [
-  { id: "closeup", label: "Close-Up" },
+  { id: "face", label: "Face Close" },
+  { id: "closeup", label: "Chest Close" },
   { id: "ots", label: "Over-Shoulder" },
   { id: "wide", label: "Wide Cast" },
   { id: "hero", label: "Low Hero" },
+  { id: "drone", label: "High Drone" },
+  { id: "side", label: "Side Cut" },
 ];
 
 const PUPPET_FX_LIST: { id: PuppetFxKind; label: string }[] = [
@@ -108,6 +111,7 @@ const STAGE_SET_LIST: { id: StageSetId; label: string; desc: string }[] = [
   { id: "temple", label: "Mythic Temple", desc: "Stone pillars, braziers & embers" },
   { id: "street", label: "Street Alley", desc: "Urban wall, lamp & crate" },
   { id: "park", label: "Park & Trees", desc: "Daylight sky, grass & trees" },
+  { id: "farm", label: "Village Paddy", desc: "Rice field, canal, palms & house" },
 ];
 
 const PROP_ITEMS: { kind: PropKind; label: string }[] = [
@@ -243,6 +247,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const [recording, setRecording] = useState(false);
   const [recSec, setRecSec] = useState(0);
   const [recNotice, setRecNotice] = useState<string | null>(null);
+  const [calloutText, setCalloutText] = useState("");
 
   const hiddenVideoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -718,6 +723,16 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               {recNotice}
             </div>
           )}
+
+          {calloutText.trim() && (
+            <div className="pointer-events-none absolute left-1/2 top-10 z-30 flex -translate-x-1/2 flex-col items-center">
+              <div className="rounded-full border border-white/25 bg-slate-900/90 px-4 py-1.5 text-xs font-extrabold tracking-wider text-white shadow-2xl backdrop-blur-md">
+                {calloutText.toUpperCase()}
+              </div>
+              <div className="h-12 w-0.5 bg-white/85" />
+              <div className="h-2.5 w-2.5 rounded-full border border-slate-900 bg-amber-400 shadow" />
+            </div>
+          )}
         </div>
 
         {/* Live Camera PiP with Face/Lip/Body Mesh Overlay */}
@@ -962,6 +977,14 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
                     </button>
                   ))}
                 </div>
+
+                <input
+                  value={calloutText}
+                  onChange={(e) => setCalloutText(e.target.value)}
+                  placeholder="Callout pin (e.g. EMAYYA!)"
+                  className="w-36 rounded-lg border border-white/10 bg-black/45 px-2 py-1 text-[11px] text-white outline-none focus:border-amber-400"
+                  title="Floating YouTube-Shorts callout pin above speaker"
+                />
               </>
             ) : (
               <div className="flex items-center gap-1 rounded-lg bg-black/45 p-1">
@@ -1471,6 +1494,24 @@ export function CharacterWorkshop({ onBackToStage }: { onBackToStage?: () => voi
                 type="checkbox"
                 checked={!!selectedChar.palette.glasses}
                 onChange={(e) => patchPalette({ glasses: e.target.checked })}
+                className="accent-amber-500"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
+              <span>Village Turban (Pagdi)</span>
+              <input
+                type="checkbox"
+                checked={!!selectedChar.palette.turban}
+                onChange={(e) => patchPalette({ turban: e.target.checked })}
+                className="accent-amber-500"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2">
+              <span>Mustache</span>
+              <input
+                type="checkbox"
+                checked={!!selectedChar.palette.mustache}
+                onChange={(e) => patchPalette({ mustache: e.target.checked })}
                 className="accent-amber-500"
               />
             </label>

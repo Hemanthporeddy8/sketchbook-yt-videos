@@ -1,6 +1,6 @@
 import { locoPose } from "../sandbox/locomotion";
 import { EXPRESSIONS, NEUTRAL_FACE, type FaceState } from "../three/rigs";
-import type { Actor2D, Aspect2D, CameraClip2D, Clip2D, Obj2D } from "./types2d";
+import type { Actor2D, Aspect2D, CamShot, CameraClip2D, Clip2D, Obj2D } from "./types2d";
 
 /*
  * Stateless 2D timeline evaluator. Given a time, it returns where every character is and how it looks.
@@ -52,6 +52,7 @@ export interface ActorFrame extends Pose2D {
   x: number;
   facing: 1 | -1;
   bubble: string;
+  bubbleStyle?: "comic" | "callout";
   gait: number;
   speedMs: number;
   grounded: boolean;
@@ -202,6 +203,7 @@ export function evalActor(a: Actor2D, clips: Clip2D[], t: number): ActorFrame {
     rotation,
     face: isKnockedOut ? { ...pose.face, blinkL: 1, blinkR: 1 } : pose.face,
     bubble: hidden ? "" : (active?.say ?? ""),
+    bubbleStyle: active?.bubbleStyle ?? "comic",
     gait,
     speedMs,
     grounded: true,
@@ -294,6 +296,7 @@ export function evalCamera(
   t: number,
   aspect: Aspect2D,
   allClips: Clip2D[] = [],
+  liveCam?: { shot: CamShot; targetId?: string },
 ): CamFrame {
   const [W, H] = dimsOf(aspect);
   const gy = groundOf(aspect);
@@ -301,7 +304,14 @@ export function evalCamera(
   const defPanY = H / 2;
   const defZoom = 1.0;
 
-  if (!cameraClips || cameraClips.length === 0) {
+  const effectiveClips: CameraClip2D[] =
+    cameraClips && cameraClips.length > 0
+      ? cameraClips
+      : liveCam && (liveCam.shot !== "wide" || liveCam.targetId)
+        ? [{ id: "_live", start: 0, duration: 9999, shot: liveCam.shot, targetId: liveCam.targetId, smooth: false }]
+        : [];
+
+  if (effectiveClips.length === 0) {
     return {
       vx: 0,
       vy: 0,
@@ -313,7 +323,7 @@ export function evalCamera(
     };
   }
 
-  const sorted = [...cameraClips].sort((a, b) => a.start - b.start);
+  const sorted = [...effectiveClips].sort((a, b) => a.start - b.start);
 
   const getPoseForClip = (c: CameraClip2D, time: number) => {
     let px = c.panX ?? defPanX;
@@ -330,12 +340,21 @@ export function evalCamera(
         const sc = act.scale || 1;
 
         switch (c.shot) {
+          case "face":
+            py = groundY - 325 * sc;
+            zm = c.zoom ?? 2.65;
+            break;
           case "close":
-            py = groundY - 260 * sc;
-            zm = c.zoom ?? 1.8;
+            py = groundY - 265 * sc;
+            zm = c.zoom ?? 1.85;
+            break;
+          case "side":
+            px += (f.facing ?? 1) * 44 * sc;
+            py = groundY - 235 * sc;
+            zm = c.zoom ?? 1.65;
             break;
           case "medium":
-            py = groundY - 150 * sc;
+            py = groundY - 175 * sc;
             zm = c.zoom ?? 1.35;
             break;
           case "low":
@@ -404,8 +423,17 @@ export function evalCamera(
         }
       }
     } else {
-      if (c.shot === "close") zm = c.zoom ?? 1.7;
-      else if (c.shot === "medium") zm = c.zoom ?? 1.3;
+      if (c.shot === "face") {
+        py = gy - 320;
+        zm = c.zoom ?? 2.4;
+      } else if (c.shot === "close") {
+        py = gy - 250;
+        zm = c.zoom ?? 1.75;
+      } else if (c.shot === "side") {
+        px = W * 0.56;
+        py = gy - 200;
+        zm = c.zoom ?? 1.45;
+      } else if (c.shot === "medium") zm = c.zoom ?? 1.3;
       else if (c.shot === "wide") zm = c.zoom ?? 0.8;
       else if (c.shot === "low") {
         py = H * 0.72;

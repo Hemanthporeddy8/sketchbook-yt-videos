@@ -21,7 +21,7 @@ import { liveStageMove } from "./studioDirectorStore";
 /* Supports custom multi-actor Director Cast + live WASD movement + cameras.  */
 /* -------------------------------------------------------------------------- */
 
-export type DirectorCameraId = "closeup" | "ots" | "wide" | "hero";
+export type DirectorCameraId = "face" | "closeup" | "ots" | "wide" | "hero" | "drone" | "side";
 export type BodyFraming = "half" | "full";
 export type { StageSetId, ActionPreset };
 
@@ -124,10 +124,13 @@ const PALETTES: Record<"comedy3d" | "toon25d" | "directorMain" | "directorPartne
 };
 
 const DIRECTOR_CAMERAS: Record<DirectorCameraId, { pos: [number, number, number]; target: [number, number, number]; fov: number }> = {
+  face: { pos: [0.06, 1.72, 1.18], target: [0.0, 1.66, 0.04], fov: 26 },
   closeup: { pos: [-0.34, 1.76, 2.28], target: [-0.52, 1.66, 0.04], fov: 35 },
   ots: { pos: [1.58, 1.78, 2.08], target: [-0.46, 1.64, 0.02], fov: 36 },
   wide: { pos: [0.04, 1.66, 3.65], target: [0.06, 1.54, 0.0], fov: 38 },
-  hero: { pos: [-0.72, 1.36, 2.48], target: [-0.48, 1.72, 0.0], fov: 36 },
+  hero: { pos: [-0.72, 1.26, 2.42], target: [-0.48, 1.72, 0.0], fov: 36 },
+  drone: { pos: [0.28, 3.45, 4.35], target: [0.0, 1.05, -0.35], fov: 44 },
+  side: { pos: [1.75, 1.68, 1.12], target: [0.0, 1.62, 0.02], fov: 34 },
 };
 
 /** Procedural contact shadow texture to ground characters cleanly on the stage floor. */
@@ -625,6 +628,98 @@ export function Mocap3DStage({
       rock.position.set(-1.3, 0.25, -0.9);
       rock.scale.set(1.3, 0.75, 1);
       scene.add(rock);
+    } else if (stageSet === "farm") {
+      // Village Paddy Field set: terraced green paddy ground, irrigation canal, coconut palms, tiled village houses
+      const skyGeo = new THREE.PlaneGeometry(18, 9);
+      const skyMat = new THREE.MeshBasicMaterial({ color: "#93c5fd" });
+      const grassMat = new THREE.MeshStandardMaterial({ color: "#4d9e38", roughness: 0.9 });
+      const soilMat = new THREE.MeshStandardMaterial({ color: "#6b4423", roughness: 0.95 });
+      const waterMat = new THREE.MeshStandardMaterial({ color: "#38bdf8", roughness: 0.14, metalness: 0.25 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: "#5c3a21", roughness: 0.88 });
+      const palmMat = new THREE.MeshStandardMaterial({ color: "#2e7d32", roughness: 0.75 });
+      const wallMat = new THREE.MeshStandardMaterial({ color: "#f8fafc", roughness: 0.85 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: "#b91c1c", roughness: 0.7 });
+      const fieldGeo = new THREE.PlaneGeometry(14, 10);
+      const canalGeo = new THREE.PlaneGeometry(14, 1.15);
+      const bundGeo = new THREE.BoxGeometry(14, 0.18, 0.36);
+      const sproutGeo = new THREE.ConeGeometry(0.06, 0.36, 5);
+      const palmTrunkGeo = new THREE.CylinderGeometry(0.08, 0.13, 3.6, 8);
+      const frondGeo = new THREE.BoxGeometry(0.95, 0.04, 0.24);
+      const houseBodyGeo = new THREE.BoxGeometry(1.7, 1.1, 1.4);
+      const houseRoofGeo = new THREE.ConeGeometry(1.38, 0.75, 4);
+      stageDisposables.push(
+        skyGeo, skyMat, grassMat, soilMat, waterMat, trunkMat, palmMat, wallMat, roofMat,
+        fieldGeo, canalGeo, bundGeo, sproutGeo, palmTrunkGeo, frondGeo, houseBodyGeo, houseRoofGeo,
+      );
+
+      const paddyFloor = new THREE.Mesh(fieldGeo, grassMat);
+      paddyFloor.rotation.x = -Math.PI / 2;
+      paddyFloor.position.set(0, 0.004, -1.6);
+      paddyFloor.receiveShadow = true;
+      scene.add(paddyFloor);
+
+      const canal = new THREE.Mesh(canalGeo, waterMat);
+      canal.rotation.x = -Math.PI / 2;
+      canal.position.set(0, 0.012, 0.55);
+      scene.add(canal);
+
+      for (const bz of [-0.08, 1.18]) {
+        const bund = new THREE.Mesh(bundGeo, soilMat);
+        bund.position.set(0, 0.09, bz);
+        bund.receiveShadow = true;
+        scene.add(bund);
+      }
+
+      // Instanced green rice crop rows across the paddy field
+      const count = 90;
+      const rice = new THREE.InstancedMesh(sproutGeo, palmMat, count);
+      for (let i = 0; i < count; i++) {
+        const col = i % 15;
+        const row = Math.floor(i / 15);
+        _pos.set((col - 7) * 0.44 + (row % 2) * 0.12, 0.18, -0.55 - row * 0.42);
+        _quat.setFromEuler(new THREE.Euler(0, i * 0.6, 0));
+        _scale.setScalar(0.85 + (i % 3) * 0.2);
+        _mat4.compose(_pos, _quat, _scale);
+        rice.setMatrixAt(i, _mat4);
+      }
+      rice.instanceMatrix.needsUpdate = true;
+      scene.add(rice);
+
+      // Coconut palm trees
+      for (const [px, pz] of [[-2.35, -2.2], [2.4, -2.1], [0.4, -3.5]] as Array<[number, number]>) {
+        const palm = new THREE.Group();
+        palm.position.set(px, 0, pz);
+        const tr = new THREE.Mesh(palmTrunkGeo, trunkMat);
+        tr.position.y = 1.8;
+        tr.rotation.z = px < 0 ? -0.06 : 0.06;
+        palm.add(tr);
+        const crown = new THREE.Group();
+        crown.position.set(px < 0 ? 0.1 : -0.1, 3.55, 0);
+        for (let k = 0; k < 6; k++) {
+          const fr = new THREE.Mesh(frondGeo, palmMat);
+          const ang = (k * Math.PI * 2) / 6;
+          fr.rotation.y = ang;
+          fr.rotation.z = -0.3;
+          fr.position.set(Math.cos(ang) * 0.42, -0.05, -Math.sin(ang) * 0.42);
+          crown.add(fr);
+        }
+        palm.add(crown);
+        scene.add(palm);
+      }
+
+      // Red-tiled village cottages
+      for (const [hx, hz] of [[-2.1, -4.2], [2.1, -4.4]] as Array<[number, number]>) {
+        const hut = new THREE.Group();
+        hut.position.set(hx, 0, hz);
+        const body = new THREE.Mesh(houseBodyGeo, wallMat);
+        body.position.y = 0.55;
+        hut.add(body);
+        const roof = new THREE.Mesh(houseRoofGeo, roofMat);
+        roof.position.y = 1.45;
+        roof.rotation.y = Math.PI / 4;
+        hut.add(roof);
+        scene.add(hut);
+      }
     }
 
     // Floating warm embers (InstancedMesh) for Option 2 or Mythic Temple set
@@ -800,32 +895,46 @@ export function Mocap3DStage({
       const isFull = propsRef.current.bodyFraming === "full";
       if (variant === "directorLot") {
         const camId = propsRef.current.directorCam;
-        const camCfg = DIRECTOR_CAMERAS[camId];
-        const trackActive = customCast && customCast.length > 0 && camId !== "wide";
-        const targetPosX = isFull && camId === "wide"
-          ? 0.04
-          : trackActive
-            ? activeWorldX + (camId === "ots" ? (activeWorldX <= 0 ? 1.85 : -1.85) : camId === "hero" ? -0.22 : 0.14)
-            : isFull
-              ? 0.06
-              : camCfg.pos[0];
-        const targetLookX = isFull && camId === "wide"
-          ? 0.04
-          : trackActive
-            ? activeWorldX
-            : isFull
-              ? 0.06
-              : camCfg.target[0];
-        const fullZ = isFull ? Math.max(camCfg.pos[2], 4.35) : camCfg.pos[2] + (trackActive ? activeWorldZ : 0);
-        const fullY = isFull ? 1.24 : camCfg.pos[1];
-        const fullTargetY = isFull ? 1.12 : camCfg.target[1];
+        const camCfg = DIRECTOR_CAMERAS[camId] ?? DIRECTOR_CAMERAS.closeup;
+        const trackActive = customCast && customCast.length > 0 && camId !== "wide" && camId !== "drone";
+        const useFullOverview = isFull && camId !== "face" && camId !== "drone";
+        const targetPosX =
+          camId === "wide" || camId === "drone"
+            ? camCfg.pos[0]
+            : trackActive
+              ? activeWorldX +
+                (camId === "ots"
+                  ? activeWorldX <= 0
+                    ? 1.85
+                    : -1.85
+                  : camId === "hero"
+                    ? -0.22
+                    : camId === "side"
+                      ? 1.55
+                      : camId === "face"
+                        ? 0.04
+                        : 0.14)
+              : useFullOverview
+                ? 0.06
+                : camCfg.pos[0];
+        const targetLookX =
+          camId === "wide" || camId === "drone"
+            ? camCfg.target[0]
+            : trackActive
+              ? activeWorldX
+              : useFullOverview
+                ? 0.06
+                : camCfg.target[0];
+        const fullZ = useFullOverview ? Math.max(camCfg.pos[2], 4.35) : camCfg.pos[2] + (trackActive ? activeWorldZ : 0);
+        const fullY = useFullOverview ? 1.24 : camCfg.pos[1];
+        const fullTargetY = useFullOverview ? 1.12 : camCfg.target[1];
 
         camera.position.x = THREE.MathUtils.damp(camera.position.x, targetPosX, 5.5, rawDt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, fullY, 5.5, rawDt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, fullZ, 5.5, rawDt);
         _camTarget.set(targetLookX, fullTargetY, trackActive ? activeWorldZ : camCfg.target[2]);
         _curTarget.lerp(_camTarget, 1 - Math.exp(-5.5 * rawDt));
-        const targetFov = isFull ? 39 : camCfg.fov;
+        const targetFov = useFullOverview ? 39 : camCfg.fov;
         if (Math.abs(camera.fov - targetFov) > 0.05) {
           camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 5.5, rawDt);
           camera.updateProjectionMatrix();

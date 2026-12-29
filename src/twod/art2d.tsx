@@ -1078,6 +1078,43 @@ export function BackgroundArt({
         </g>,
       );
       break;
+    case 15:
+      // Paddy Field & Village Farm (Water canal, rice rows, coconut palms, tiled village huts)
+      deco.push(
+        <g key="paddy-field">
+          {/* Soft atmospheric horizon mist */}
+          <rect x={0} y={gy - 160} width={W} height={160} fill="#e0f2fe" opacity={0.45} />
+          {/* Distant treeline silhouette */}
+          <path d={`M 0 ${gy - 90} Q ${W * 0.25} ${gy - 140} ${W * 0.5} ${gy - 100} T ${W} ${gy - 110} L ${W} ${gy} L 0 ${gy} Z`} fill="#2f6f26" opacity={0.6} />
+          {/* Village Tiled Roof Cottages */}
+          {[0.18, 0.78].map((hx, idx) => (
+            <g key={`vh${idx}`} transform={`translate(${W * hx} ${gy - 22})`}>
+              <rect x={-52} y={-56} width={104} height={56} fill="#f8fafc" stroke="#1e293b" strokeWidth={2} />
+              <polygon points="-64,-54 0,-96 64,-54" fill="#b91c1c" stroke="#1e293b" strokeWidth={2.2} strokeLinejoin="round" />
+              <rect x={-12} y={-34} width={24} height={34} fill="#78350f" />
+            </g>
+          ))}
+          {/* Coconut Palms */}
+          {[0.12, 0.52, 0.88].map((px, idx) => (
+            <g key={`palm${idx}`} transform={`translate(${W * px} ${gy - 14})`}>
+              <path d="M 0 0 Q 12 -140 20 -260" fill="none" stroke="#6b3e1b" strokeWidth={11} strokeLinecap="round" />
+              {[-150, -105, -50, -10, 30].map((ang, k) => (
+                <path key={k} d={`M 20 -260 Q ${20 + Math.cos((ang * Math.PI) / 180) * 58} ${-260 + Math.sin((ang * Math.PI) / 180) * 34} ${20 + Math.cos((ang * Math.PI) / 180) * 86} ${-260 + Math.sin((ang * Math.PI) / 180) * 20 + 22}`} fill="none" stroke="#228b22" strokeWidth={8} strokeLinecap="round" />
+              ))}
+            </g>
+          ))}
+          {/* Water Irrigation Channel + Rice Sprout Tufts */}
+          <rect x={0} y={gy - 16} width={W} height={26} fill="#38bdf8" opacity={0.45} />
+          <path d={`M ${W * 0.35} ${H} L ${W * 0.44} ${gy} L ${W * 0.56} ${gy} L ${W * 0.68} ${H} Z`} fill="#0284c7" opacity={0.55} />
+          {Array.from({ length: 18 }, (_, i) => {
+            const rx = (i + 0.5) * (W / 18);
+            return (
+              <path key={`rc${i}`} d={`M ${rx} ${gy + 10} L ${rx - 8} ${gy - 18} M ${rx} ${gy + 10} L ${rx} ${gy - 22} M ${rx} ${gy + 10} L ${rx + 9} ${gy - 17}`} stroke="#65a30d" strokeWidth={3} strokeLinecap="round" />
+            );
+          })}
+        </g>,
+      );
+      break;
     default:
       break;
   }

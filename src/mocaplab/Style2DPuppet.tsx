@@ -99,6 +99,7 @@ function draw2DBackground(
     temple: ["#26121b", "#4f1e24", "#1b0d12", "rgba(255, 122, 24, 0.28)"],
     street: ["#181d2b", "#2b2438", "#12131d", "rgba(253, 230, 138, 0.2)"],
     park: ["#1f4e70", "#4da1a9", "#214e34", "rgba(254, 240, 138, 0.26)"],
+    farm: ["#5aa9e6", "#bae6fd", "#3f7d20", "rgba(254, 249, 195, 0.32)"],
   };
   const [c0, c1, c2, glow] = palettes[stageSet];
 
@@ -116,9 +117,13 @@ function draw2DBackground(
   ctx.fillRect(0, 0, w, h);
 
   const floorY = h * 0.78;
-  if (stageSet === "park") {
-    ctx.fillStyle = "#2b633c";
+  if (stageSet === "park" || stageSet === "farm") {
+    ctx.fillStyle = stageSet === "farm" ? "#4d7c0f" : "#2b633c";
     ctx.fillRect(0, floorY, w, h - floorY);
+    if (stageSet === "farm") {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.fillRect(0, floorY + 8, w, 26);
+    }
     ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.beginPath();
     ctx.arc(w * 0.2 + Math.sin(t * 0.2) * 14, h * 0.18, 36 * scale, 0, Math.PI * 2);

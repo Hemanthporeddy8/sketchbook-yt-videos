@@ -90,7 +90,7 @@ export const OBJECT_VARIANTS = [0.8, 1, 1.25];
 
 export const SCENE_KINDS = [
   "Park", "Beach", "City", "Room", "Forest", "Space", "Snow", "Desert", "Sunset", "Night",
-  "Living Room", "Suburb Street", "Bus Stop", "Classroom", "Podcast Desk",
+  "Living Room", "Suburb Street", "Bus Stop", "Classroom", "Podcast Desk", "Paddy Field",
 ];
 /** [sky top, sky bottom, ground, accent] */
 export const SCENE_PALETTES: [string, string, string, string][] = [
@@ -109,10 +109,11 @@ export const SCENE_PALETTES: [string, string, string, string][] = [
   ["#76a5d6", "#dcebfa", "#f1f5f9", "#cbd5e1"],
   ["#e2ece9", "#cddafd", "#a88358", "#1b4332"],
   ["#18181b", "#27272a", "#0f172a", "#ef4444"],
+  ["#60a5fa", "#dbeafe", "#4d7c0f", "#84cc16"],
 ];
 
 /** Each built-in background has a default palette (its kind picks the deco, the palette picks the colors). */
-export const DEFAULT_SCENE_PALETTE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+export const DEFAULT_SCENE_PALETTE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
 export const SPEED_OPTIONS = [0.5, 1, 1.5, 2];
 export const INTENSITY_OPTIONS = [0.5, 1, 1.5];

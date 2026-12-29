@@ -32,6 +32,8 @@ export interface SculptedActorPalette {
   trimMetal: string;
   warriorArmor?: boolean;
   glasses?: boolean;
+  turban?: boolean;
+  mustache?: boolean;
   actorForm?: ActorForm;
   customObjectUrl?: string | null;
 }
@@ -702,6 +704,40 @@ export function buildSculptedActor(
     crownGem.rotation.x = 0.2;
     maybeOutline(crownGem, 0.07);
     head.add(crownGem);
+  }
+
+  // Optional farmer / village mustache under nose
+  if (palette.mustache) {
+    const musGeo = track(new THREE.CapsuleGeometry(0.016, 0.075, 6, 10));
+    musGeo.rotateZ(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const m = new THREE.Mesh(musGeo, hairMat);
+      m.position.set(side * 0.042, -0.056, 0.298);
+      m.rotation.z = -side * 0.24;
+      m.rotation.y = -side * 0.2;
+      maybeOutline(m, 0.07);
+      head.add(m);
+    }
+  }
+
+  // Optional farmer / village wrapped turban (pagdi)
+  if (palette.turban) {
+    const turbMat = makeMat("#b91c1c", 0.85, 0.02);
+    const turbBaseGeo = track(new THREE.TorusGeometry(0.285, 0.095, 14, 28));
+    turbBaseGeo.scale(1.06, 1.0, 1.12);
+    const turbBase = new THREE.Mesh(turbBaseGeo, turbMat);
+    turbBase.position.set(0, 0.27, -0.01);
+    turbBase.rotation.x = Math.PI * 0.44;
+    turbBase.castShadow = true;
+    maybeOutline(turbBase, 0.04);
+    head.add(turbBase);
+
+    const turbBandGeo = track(new THREE.TorusGeometry(0.25, 0.068, 12, 24));
+    const turbBand = new THREE.Mesh(turbBandGeo, outfitMainMat);
+    turbBand.position.set(0, 0.34, -0.01);
+    turbBand.rotation.set(Math.PI * 0.42, 0.12, 0.16);
+    maybeOutline(turbBand, 0.04);
+    head.add(turbBand);
   }
 
   // Optional stylish comedy glasses (for Director Lot partner or comedy host)

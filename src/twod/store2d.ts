@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { uid } from "../lib/util";
 import { appearanceFromIndex } from "./gen2d";
 import { dimsOf, groundOf } from "./anim2d";
-import type { Actor2D, Appearance, Aspect2D, AudioClip2D, CameraClip2D, Clip2D, Obj2D, Preview2D, Scene2D, SceneClip2D, Species } from "./types2d";
+import type { Actor2D, Appearance, Aspect2D, AudioClip2D, CamShot, CameraClip2D, Clip2D, Obj2D, Preview2D, Scene2D, SceneClip2D, Species } from "./types2d";
 
 /* State for the 2D studio. Kept separate from the Film and Sandbox stores. */
 
@@ -24,6 +24,7 @@ export interface Draft2D {
   duration: number;
   talk: boolean;
   say: string;
+  bubbleStyle?: "comic" | "callout";
 }
 export const DEFAULT_DRAFT: Draft2D = {
   stance: "stand",
@@ -36,6 +37,7 @@ export const DEFAULT_DRAFT: Draft2D = {
   duration: 3,
   talk: false,
   say: "",
+  bubbleStyle: "comic",
 };
 export interface ObjDraft {
   palette: number;
@@ -116,6 +118,8 @@ interface State2D {
   sceneClips: SceneClip2D[];
   audioClips: AudioClip2D[];
   cameraClips: CameraClip2D[];
+  liveCam: { shot: CamShot; targetId?: string };
+  setLiveCam: (p: Partial<{ shot: CamShot; targetId?: string }>) => void;
   showRulerGrid: boolean;
   liveMocapActorId: string | null;
   preview: Preview2D | null;
@@ -170,6 +174,8 @@ export const useStudio2d = create<State2D>()(
   persist(
     (set, get) => ({
       ...starter(),
+      liveCam: { shot: "wide", targetId: undefined },
+      setLiveCam: (p) => set((s) => ({ liveCam: { ...s.liveCam, ...p } })),
       preview: null,
       aspect: "16:9",
       selected: null,

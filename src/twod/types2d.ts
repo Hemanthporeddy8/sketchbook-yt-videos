@@ -100,7 +100,7 @@ export interface Obj2D {
   showStat?: boolean;
 }
 
-export type CamShot = "wide" | "close" | "medium" | "low" | "tower" | "follow" | "custom";
+export type CamShot = "wide" | "medium" | "close" | "face" | "low" | "side" | "tower" | "follow" | "custom";
 
 export interface CameraClip2D {
   id: string;
@@ -131,6 +131,7 @@ export interface Clip2D {
   phase: number;
   toX: number; // walk target x (walk clips only)
   say: string; // speech bubble text
+  bubbleStyle?: "comic" | "callout"; // comic bubble or floating video pointer callout
   facing?: 1 | -1; // custom facing direction for this clip (1: right, -1: left)
   heldProp?: number; // prop override for this clip
   hitFx?: boolean; // trigger cartoon comic impact burst

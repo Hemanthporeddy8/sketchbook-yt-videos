@@ -9,7 +9,7 @@ import type { PerformanceFrame } from "./livePerformance";
 
 export type ActionPreset = "live" | "walk" | "run" | "wave" | "dance" | "jump" | "hero" | "sit";
 
-export type StageSetId = "studio" | "podcast" | "temple" | "street" | "park";
+export type StageSetId = "studio" | "podcast" | "temple" | "street" | "park" | "farm";
 
 export type PropKind = "tree" | "sofa" | "desk" | "lamp" | "crate" | "brazier" | "phone" | "rock";
 
