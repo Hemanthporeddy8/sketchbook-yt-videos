@@ -16,22 +16,28 @@ const starPts = (cx: number, cy: number, R: number, r: number) =>
 
 function art(f: number, a: string, b: string, c: string, wheelAngle = 0): ReactNode {
   switch (f) {
-    case 0: // Tree
+    case 0: // Tree (layered cel-shaded oak)
       return (
-        <>
-          <rect x={-9} y={-70} width={18} height={72} fill={b} />
-          <circle cx={0} cy={-118} r={52} fill={a} />
-          <circle cx={-32} cy={-92} r={28} fill={a} />
-          <circle cx={30} cy={-96} r={26} fill={c} />
-        </>
+        <g>
+          <ellipse cx={0} cy={2} rx={36} ry={7} fill="rgba(0,0,0,0.22)" />
+          <path d="M -11 0 L -8 -74 L 8 -74 L 11 0 Z" fill={b} stroke="#111827" strokeWidth={2.4} />
+          <path d="M -3 -54 L -26 -88 M 3 -62 L 24 -90" stroke={b} strokeWidth={7} strokeLinecap="round" />
+          <circle cx={-34} cy={-96} r={32} fill={a} stroke="#111827" strokeWidth={2.4} />
+          <circle cx={34} cy={-98} r={30} fill={a} stroke="#111827" strokeWidth={2.4} />
+          <circle cx={0} cy={-124} r={54} fill={a} stroke="#111827" strokeWidth={2.4} />
+          <circle cx={-12} cy={-136} r={32} fill={c} opacity={0.32} />
+          <path d="M -42 -118 Q -18 -166 18 -166" fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth={4} strokeLinecap="round" />
+        </g>
       );
-    case 1: // Pine tree
+    case 1: // Pine tree (layered snow/cel pine)
       return (
-        <>
-          <rect x={-8} y={-40} width={16} height={42} fill={b} />
-          <polygon points="0,-190 -56,-60 56,-60" fill={a} />
-          <polygon points="0,-140 -72,-20 72,-20" fill={a} />
-        </>
+        <g>
+          <ellipse cx={0} cy={2} rx={34} ry={7} fill="rgba(0,0,0,0.22)" />
+          <rect x={-9} y={-42} width={18} height={42} fill={b} stroke="#111827" strokeWidth={2.2} />
+          <polygon points="0,-152 -74,-22 74,-22" fill={a} stroke="#111827" strokeWidth={2.4} strokeLinejoin="round" />
+          <polygon points="0,-196 -58,-74 58,-74" fill={a} stroke="#111827" strokeWidth={2.4} strokeLinejoin="round" />
+          <polygon points="0,-196 -14,-166 14,-166" fill={c} opacity={0.35} />
+        </g>
       );
     case 2: // Bush
       return (
@@ -62,14 +68,12 @@ function art(f: number, a: string, b: string, c: string, wheelAngle = 0): ReactN
           <path d="M 12 -74 L 42 -64 L 76 -22 L 60 0 L 22 0 Z" fill={b} />
         </>
       );
-    case 5: // Cloud
+    case 5: // Cloud (soft layered TV cloud)
       return (
-        <>
-          <ellipse cx={-38} cy={-22} rx={42} ry={28} fill={a} />
-          <ellipse cx={6} cy={-38} rx={52} ry={34} fill={a} />
-          <ellipse cx={44} cy={-20} rx={38} ry={24} fill={a} />
-          <rect x={-52} y={-22} width={108} height={24} fill={a} />
-        </>
+        <g opacity={0.95}>
+          <path d="M -68 -4 C -82 -4 -88 -24 -72 -34 C -68 -52 -42 -56 -28 -44 C -16 -68 24 -68 36 -44 C 52 -52 76 -42 74 -22 C 88 -18 84 -4 68 -4 Z" fill={a} stroke="rgba(148,163,184,0.35)" strokeWidth={2} />
+          <path d="M -46 -32 Q -2 -56 32 -32" fill="none" stroke="rgba(255,255,255,0.65)" strokeWidth={4} strokeLinecap="round" />
+        </g>
       );
     case 6: // Sun
       return (
@@ -84,15 +88,21 @@ function art(f: number, a: string, b: string, c: string, wheelAngle = 0): ReactN
       return <polygon points={starPts(0, -60, 62, 26)} fill={a} stroke={c} strokeWidth={3} />;
     case 9: // Heart
       return <path d="M 0 -22 C -38 -78 -92 -18 0 42 C 92 -18 38 -78 0 -22 Z" fill={a} />;
-    case 10: // House
+    case 10: // House (cel-shaded suburban house)
       return (
-        <>
-          <rect x={-70} y={-118} width={140} height={118} fill={a} />
-          <polygon points="-86,-116 0,-192 86,-116" fill={b} />
-          <rect x={-16} y={-60} width={32} height={60} fill={c} />
-          <rect x={32} y={-100} width={28} height={28} fill="#dbeafe" />
-          <rect x={-78} y={-60} width={28} height={28} fill="#dbeafe" />
-        </>
+        <g>
+          <rect x={-72} y={-118} width={144} height={118} fill={a} stroke="#111827" strokeWidth={2.5} />
+          <rect x={36} y={-178} width={22} height={46} fill="#7f1d1d" stroke="#111827" strokeWidth={2.2} />
+          <polygon points="-88,-116 0,-194 88,-116" fill={b} stroke="#111827" strokeWidth={2.5} strokeLinejoin="round" />
+          <rect x={-18} y={-62} width={36} height={62} rx={3} fill={c} stroke="#111827" strokeWidth={2.2} />
+          <circle cx={10} cy={-30} r={3} fill="#facc15" />
+          <rect x={30} y={-98} width={30} height={30} rx={2} fill="#dbeafe" stroke="#111827" strokeWidth={2.2} />
+          <line x1={45} y1={-98} x2={45} y2={-68} stroke="#111827" strokeWidth={1.8} />
+          <line x1={30} y1={-83} x2={60} y2={-83} stroke="#111827" strokeWidth={1.8} />
+          <rect x={-60} y={-98} width={30} height={30} rx={2} fill="#dbeafe" stroke="#111827" strokeWidth={2.2} />
+          <line x1={-45} y1={-98} x2={-45} y2={-68} stroke="#111827" strokeWidth={1.8} />
+          <line x1={-60} y1={-83} x2={-30} y2={-83} stroke="#111827" strokeWidth={1.8} />
+        </g>
       );
     case 11: // Car with rotating spoke wheels, driver cabin, and headlights
       return (
@@ -336,14 +346,19 @@ function art(f: number, a: string, b: string, c: string, wheelAngle = 0): ReactN
           <polygon points="0,-112 0,0" stroke={c} strokeWidth={4} />
         </>
       );
-    case 33: // Sofa
+    case 33: // Sofa (sitcom couch with cushions & armrests)
       return (
-        <>
-          <rect x={-86} y={-58} width={172} height={38} rx={10} fill={a} />
-          <rect x={-86} y={-104} width={172} height={46} rx={10} fill={a} />
-          <rect x={-74} y={-24} width={14} height={24} fill={b} />
-          <rect x={60} y={-24} width={14} height={24} fill={b} />
-        </>
+        <g>
+          <ellipse cx={0} cy={2} rx={96} ry={8} fill="rgba(0,0,0,0.22)" />
+          <rect x={-76} y={-20} width={14} height={20} rx={3} fill={b} stroke="#111827" strokeWidth={2} />
+          <rect x={62} y={-20} width={14} height={20} rx={3} fill={b} stroke="#111827" strokeWidth={2} />
+          <rect x={-86} y={-106} width={172} height={54} rx={14} fill={a} stroke="#111827" strokeWidth={2.4} />
+          <rect x={-84} y={-58} width={168} height={40} rx={10} fill={a} stroke="#111827" strokeWidth={2.4} />
+          <line x1={-28} y1={-96} x2={-28} y2={-22} stroke="rgba(0,0,0,0.28)" strokeWidth={2} />
+          <line x1={28} y1={-96} x2={28} y2={-22} stroke="rgba(0,0,0,0.28)" strokeWidth={2} />
+          <rect x={-96} y={-74} width={24} height={56} rx={11} fill={a} stroke="#111827" strokeWidth={2.4} />
+          <rect x={72} y={-74} width={24} height={56} rx={11} fill={a} stroke="#111827" strokeWidth={2.4} />
+        </g>
       );
     case 34: // Bed
       return (
@@ -355,14 +370,15 @@ function art(f: number, a: string, b: string, c: string, wheelAngle = 0): ReactN
           <rect x={56} y={-24} width={14} height={24} fill={b} />
         </>
       );
-    case 35: // TV
+    case 35: // TV (modern flat-screen + glow)
       return (
-        <>
-          <rect x={-78} y={-96} width={156} height={92} rx={8} fill={a} />
-          <rect x={-66} y={-84} width={132} height={70} fill={b} />
-          <circle cx={0} cy={-50} r={14} fill={c} />
-          <rect x={-40} y={-4} width={80} height={4} fill={b} />
-        </>
+        <g>
+          <rect x={-82} y={-102} width={164} height={94} rx={8} fill="#111827" stroke="#334155" strokeWidth={2.5} />
+          <rect x={-72} y={-92} width={144} height={74} rx={4} fill={b} />
+          <polygon points="-72,-92 -10,-92 -45,-18 -72,-18" fill="rgba(255,255,255,0.12)" />
+          <rect x={-10} y={-8} width={20} height={8} fill="#1e293b" />
+          <rect x={-44} y={-3} width={88} height={5} rx={2} fill="#334155" />
+        </g>
       );
     case 36: // Plant pot
       return (
@@ -766,68 +782,301 @@ export function BackgroundArt({
   const deco: ReactNode[] = [];
 
   switch (kind) {
-    case 0:
-      deco.push(<path key="h" d={`M 0 ${gy - 110} Q ${W * 0.3} ${gy - 220} ${W * 0.6} ${gy - 120} T ${W} ${gy - 130} L ${W} ${gy} L 0 ${gy} Z`} fill={accent} opacity={0.6} />);
-      for (let i = 0; i < 9; i++) {
-        const x = R(0, W);
+    case 0: {
+      // Park: Distant mountain range, puffy clouds, layered rolling hills, detailed cel-shaded trees, pathway & grass tufts
+      deco.push(
+        <g key="park-sky">
+          <circle cx={W * 0.84} cy={106} r={52} fill="#fef08a" opacity={0.35} />
+          <circle cx={W * 0.84} cy={106} r={34} fill="#fef9c3" />
+          {[
+            [W * 0.16, 118, 1.05],
+            [W * 0.48, 86, 0.9],
+            [W * 0.72, 146, 0.78],
+          ].map(([cx, cy, s], i) => (
+            <g key={`cld${i}`} transform={`translate(${cx} ${cy}) scale(${s})`} opacity={0.9}>
+              <path d="M -78 10 C -96 10 -104 -18 -80 -30 C -74 -54 -40 -58 -24 -42 C -8 -74 44 -74 58 -42 C 78 -52 106 -38 100 -14 C 118 -8 112 10 92 10 Z" fill="#ffffff" />
+              <path d="M -54 -28 Q 10 -58 52 -28" fill="none" stroke="rgba(186,230,253,0.5)" strokeWidth={4} strokeLinecap="round" />
+            </g>
+          ))}
+        </g>,
+      );
+      deco.push(
+        <path
+          key="far-mtn"
+          d={`M 0 ${gy - 125} L ${W * 0.14} ${gy - 220} L ${W * 0.3} ${gy - 145} L ${W * 0.48} ${gy - 245} L ${W * 0.67} ${gy - 155} L ${W * 0.84} ${gy - 215} L ${W} ${gy - 140} L ${W} ${gy} L 0 ${gy} Z`}
+          fill={bottom}
+          opacity={0.48}
+        />,
+      );
+      deco.push(
+        <path
+          key="mid-hill"
+          d={`M 0 ${gy - 85} Q ${W * 0.22} ${gy - 175} ${W * 0.48} ${gy - 105} T ${W} ${gy - 115} L ${W} ${gy} L 0 ${gy} Z`}
+          fill={accent}
+          opacity={0.85}
+        />,
+      );
+      deco.push(
+        <path
+          key="front-hill"
+          d={`M 0 ${gy - 45} Q ${W * 0.35} ${gy - 95} ${W * 0.7} ${gy - 50} T ${W} ${gy - 65} L ${W} ${gy} L 0 ${gy} Z`}
+          fill={ground}
+          opacity={0.55}
+        />,
+      );
+      const treeSlots = [0.06, 0.16, 0.3, 0.44, 0.59, 0.74, 0.86, 0.95];
+      treeSlots.forEach((tx, i) => {
+        const x = W * tx;
+        const sc = i % 2 === 0 ? 1.0 : 0.76;
+        const yBase = gy - (i % 2 === 0 ? 4 : 26);
         deco.push(
-          <g key={`t${i}`}>
-            <rect x={x - 6} y={gy - 120} width={12} height={120} fill="#7a4b22" />
-            <circle cx={x} cy={gy - 150} r={R(40, 60)} fill="#3f9d3a" />
+          <g key={`tree${i}`} transform={`translate(${x} ${yBase}) scale(${sc})`}>
+            <ellipse cx={0} cy={4} rx={44} ry={8} fill="rgba(0,0,0,0.16)" />
+            <path d="M -10 0 L -7 -92 L 7 -92 L 10 0 Z" fill="#6b3e1b" stroke="#1e293b" strokeWidth={2} />
+            <path d="M -2 -64 L -24 -96 M 2 -72 L 22 -100" stroke="#6b3e1b" strokeWidth={6} strokeLinecap="round" />
+            <circle cx={-34} cy={-112} r={34} fill="#2e7d32" stroke="#1e293b" strokeWidth={2} />
+            <circle cx={32} cy={-114} r={32} fill="#2e7d32" stroke="#1e293b" strokeWidth={2} />
+            <circle cx={0} cy={-142} r={54} fill="#388e3c" stroke="#1e293b" strokeWidth={2} />
+            <circle cx={-12} cy={-152} r={30} fill="#4caf50" opacity={0.65} />
           </g>,
         );
-      }
+      });
+      deco.push(
+        <g key="park-path">
+          <path d={`M ${W * 0.4} ${H} Q ${W * 0.47} ${gy + 42} ${W * 0.52} ${gy} L ${W * 0.59} ${gy} Q ${W * 0.63} ${gy + 45} ${W * 0.74} ${H} Z`} fill="#d6c29f" opacity={0.55} />
+          {[0.08, 0.22, 0.36, 0.66, 0.81, 0.92].map((gx, i) => (
+            <path key={`g${i}`} d={`M ${W * gx - 8} ${gy + 18} L ${W * gx - 3} ${gy + 2} L ${W * gx + 2} ${gy + 16} L ${W * gx + 7} ${gy + 4} L ${W * gx + 12} ${gy + 18}`} fill="none" stroke="#2f6f26" strokeWidth={2.5} strokeLinecap="round" />
+          ))}
+        </g>,
+      );
       break;
+    }
     case 1:
-      deco.push(<circle key="sun" cx={W * 0.8} cy={140} r={60} fill="#fff3c4" />);
-      deco.push(<rect key="sea" x={0} y={gy - 200} width={W} height={200} fill={accent} />);
-      for (let i = 0; i < 6; i++) deco.push(<path key={`w${i}`} d={`M ${R(0, W)} ${gy - R(60, 170)} q 30 -14 60 0`} fill="none" stroke="#ffffff" strokeWidth={3} opacity={0.7} />);
+      deco.push(<circle key="sun-glow" cx={W * 0.82} cy={135} r={86} fill="#fef08a" opacity={0.28} />);
+      deco.push(<circle key="sun" cx={W * 0.82} cy={135} r={54} fill="#fff3c4" />);
+      deco.push(<rect key="sea" x={0} y={gy - 190} width={W} height={190} fill={accent} />);
+      deco.push(<rect key="sea-horizon" x={0} y={gy - 190} width={W} height={24} fill="#ffffff" opacity={0.14} />);
+      for (let i = 0; i < 8; i++) {
+        deco.push(<path key={`w${i}`} d={`M ${R(0, W)} ${gy - R(35, 165)} q 34 -12 68 0`} fill="none" stroke="#ffffff" strokeWidth={3} strokeLinecap="round" opacity={0.65} />);
+      }
+      deco.push(
+        <g key="palm" transform={`translate(${W * 0.12} ${gy})`}>
+          <path d="M 0 0 Q 26 -130 44 -235" fill="none" stroke="#7c4a24" strokeWidth={18} strokeLinecap="round" />
+          {[-140, -100, -55, -15, 25].map((ang, idx) => (
+            <path key={idx} d={`M 44 -235 Q ${44 + Math.cos((ang * Math.PI) / 180) * 65} ${-235 + Math.sin((ang * Math.PI) / 180) * 45} ${44 + Math.cos((ang * Math.PI) / 180) * 105} ${-235 + Math.sin((ang * Math.PI) / 180) * 28 + 24}`} fill="none" stroke="#228b22" strokeWidth={12} strokeLinecap="round" />
+          ))}
+        </g>,
+      );
       break;
     case 2:
       for (let i = 0; i < 14; i++) {
         const w = W / 14 + 4;
-        const h = R(160, 420);
-        deco.push(<rect key={`b${i}`} x={i * (W / 14)} y={gy - h} width={w} height={h} fill={i % 2 ? accent : "#0f172a"} />);
-        for (let k = 0; k < 6; k++) deco.push(<rect key={`w${i}-${k}`} x={i * (W / 14) + 10 + (k % 2) * 22} y={gy - h + 18 + Math.floor(k / 2) * 40} width={10} height={14} fill="#fde68a" opacity={0.85} />);
+        const h = R(180, 440);
+        const bx = i * (W / 14);
+        deco.push(<rect key={`b${i}`} x={bx} y={gy - h} width={w} height={h} fill={i % 2 ? accent : "#0f172a"} stroke="#020617" strokeWidth={2} />);
+        for (let k = 0; k < 8; k++) {
+          deco.push(<rect key={`w${i}-${k}`} x={bx + 12 + (k % 2) * 26} y={gy - h + 22 + Math.floor(k / 2) * 42} width={12} height={18} rx={2} fill={k % 3 === 0 ? "#38bdf8" : "#fde68a"} opacity={0.85} />);
+        }
       }
+      deco.push(<rect key="sidewalk" x={0} y={gy - 12} width={W} height={16} fill="#64748b" stroke="#0f172a" strokeWidth={2} />);
+      deco.push(<line key="roadline" x1={0} y1={gy + (H - gy) * 0.52} x2={W} y2={gy + (H - gy) * 0.52} stroke="#facc15" strokeWidth={6} strokeDasharray="36 28" />);
       break;
     case 3:
       deco.push(<rect key="wall" x={0} y={0} width={W} height={gy} fill={top} />);
-      deco.push(<rect key="base" x={0} y={gy - 18} width={W} height={18} fill={bottom} />);
-      deco.push(<rect key="win" x={W * 0.1} y={gy * 0.2} width={260} height={240} fill={accent} stroke="#ffffff" strokeWidth={14} />);
-      deco.push(<rect key="pic" x={W * 0.7} y={gy * 0.28} width={150} height={110} fill={accent} opacity={0.6} />);
+      deco.push(<rect key="wainscot" x={0} y={gy - 140} width={W} height={140} fill={bottom} opacity={0.5} />);
+      deco.push(<rect key="base" x={0} y={gy - 18} width={W} height={18} fill="#78350f" stroke="#1e293b" strokeWidth={2} />);
+      deco.push(
+        <g key="room-win">
+          <rect x={W * 0.08} y={gy * 0.16} width={250} height={220} fill="#bae6fd" stroke="#ffffff" strokeWidth={12} />
+          <line x1={W * 0.08 + 125} y1={gy * 0.16} x2={W * 0.08 + 125} y2={gy * 0.16 + 220} stroke="#ffffff" strokeWidth={8} />
+          <line x1={W * 0.08} y1={gy * 0.16 + 110} x2={W * 0.08 + 250} y2={gy * 0.16 + 110} stroke="#ffffff" strokeWidth={8} />
+        </g>,
+      );
+      deco.push(
+        <g key="room-pic">
+          <rect x={W * 0.72} y={gy * 0.22} width={170} height={120} fill="#fef3c7" stroke="#78350f" strokeWidth={8} />
+          <path d={`M ${W * 0.72 + 12} ${gy * 0.22 + 95} L ${W * 0.72 + 62} ${gy * 0.22 + 40} L ${W * 0.72 + 106} ${gy * 0.22 + 80} L ${W * 0.72 + 158} ${gy * 0.22 + 95} Z`} fill={accent} />
+        </g>,
+      );
       break;
     case 4:
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 6; i++) {
+        deco.push(<polygon key={`ray${i}`} points={`${W * (0.1 + i * 0.16)},0 ${W * (0.16 + i * 0.16)},0 ${W * (0.3 + i * 0.16)},${gy} ${W * (0.18 + i * 0.16)},${gy}`} fill="#fef9c3" opacity={0.08} />);
+      }
+      for (let i = 0; i < 24; i++) {
         const x = R(-20, W + 20);
-        const h = R(160, 320);
-        deco.push(<polygon key={`p${i}`} points={`${x},${gy - h} ${x - 60},${gy} ${x + 60},${gy}`} fill={i % 2 ? accent : bottom} opacity={0.8} />);
+        const h = R(180, 360);
+        deco.push(<polygon key={`p${i}`} points={`${x},${gy - h} ${x - 65},${gy} ${x + 65},${gy}`} fill={i % 2 ? accent : bottom} opacity={0.85} />);
       }
       break;
     case 5:
       for (let i = 0; i < 140; i++) deco.push(<circle key={`s${i}`} cx={R(0, W)} cy={R(0, gy)} r={R(1, 3)} fill="#ffffff" opacity={R(0.4, 1)} />);
-      deco.push(<circle key="planet" cx={W * 0.8} cy={H * 0.3} r={120} fill={accent} />);
-      deco.push(<ellipse key="ring" cx={W * 0.8} cy={H * 0.3} rx={190} ry={36} fill="none" stroke={accent} strokeWidth={10} opacity={0.6} />);
+      deco.push(<circle key="planet-glow" cx={W * 0.8} cy={H * 0.28} r={148} fill={accent} opacity={0.18} />);
+      deco.push(<circle key="planet" cx={W * 0.8} cy={H * 0.28} r={116} fill={accent} />);
+      deco.push(<ellipse key="ring" cx={W * 0.8} cy={H * 0.28} rx={196} ry={38} fill="none" stroke={accent} strokeWidth={12} opacity={0.65} />);
       break;
     case 6:
-      for (let i = 0; i < 6; i++) deco.push(<polygon key={`m${i}`} points={`${i * 240 - 40},${gy} ${i * 240 + 120},${gy - R(260, 420)} ${i * 240 + 300},${gy}`} fill={accent} />);
-      deco.push(<rect key="snowg" x={0} y={gy - 4} width={W} height={20} fill="#ffffff" />);
-      for (let i = 0; i < 40; i++) deco.push(<circle key={`f${i}`} cx={R(0, W)} cy={R(0, gy)} r={R(2, 5)} fill="#ffffff" opacity={0.9} />);
+      for (let i = 0; i < 6; i++) {
+        const x0 = i * 240 - 40;
+        const pk = gy - R(260, 420);
+        deco.push(<polygon key={`m${i}`} points={`${x0},${gy} ${x0 + 160},${pk} ${x0 + 340},${gy}`} fill={accent} stroke="#64748b" strokeWidth={2} />);
+        deco.push(<polygon key={`ms${i}`} points={`${x0 + 160},${pk} ${x0 + 112},${pk + 90} ${x0 + 160},${pk + 75} ${x0 + 210},${pk + 92}`} fill="#ffffff" />);
+      }
+      deco.push(<rect key="snowg" x={0} y={gy - 6} width={W} height={22} fill="#ffffff" />);
+      for (let i = 0; i < 45; i++) deco.push(<circle key={`f${i}`} cx={R(0, W)} cy={R(0, gy)} r={R(2, 5)} fill="#ffffff" opacity={0.9} />);
       break;
     case 7:
-      deco.push(<circle key="sun" cx={W * 0.8} cy={160} r={60} fill="#fde68a" />);
-      for (let i = 0; i < 4; i++) deco.push(<ellipse key={`d${i}`} cx={R(0, W)} cy={gy - 40} rx={R(200, 340)} ry={60} fill={accent} />);
-      deco.push(<rect key="cact" x={W * 0.2} y={gy - 150} width={18} height={150} rx={9} fill="#3d7a3a" />);
+      deco.push(<circle key="sun" cx={W * 0.8} cy={155} r={58} fill="#fde68a" />);
+      deco.push(<path key="mesa" d={`M ${W * 0.08} ${gy} L ${W * 0.14} ${gy - 210} L ${W * 0.34} ${gy - 210} L ${W * 0.4} ${gy} Z`} fill={accent} opacity={0.7} />);
+      for (let i = 0; i < 4; i++) deco.push(<ellipse key={`d${i}`} cx={R(0, W)} cy={gy - 36} rx={R(200, 340)} ry={58} fill={accent} />);
+      deco.push(<rect key="cact" x={W * 0.2} y={gy - 150} width={22} height={150} rx={10} fill="#2d6a2e" stroke="#111827" strokeWidth={2} />);
       break;
     case 8:
-      deco.push(<circle key="sun" cx={W / 2} cy={gy - 160} r={120} fill={accent} />);
-      for (let i = 0; i < 5; i++) deco.push(<ellipse key={`c${i}`} cx={R(0, W)} cy={R(80, 260)} rx={R(90, 160)} ry={28} fill="#ffe4e6" opacity={0.7} />);
-      deco.push(<path key="hills" d={`M 0 ${gy - 60} Q ${W * 0.4} ${gy - 160} ${W} ${gy - 60} L ${W} ${gy} L 0 ${gy} Z`} fill={bottom} opacity={0.7} />);
+      deco.push(<circle key="sun-glow" cx={W / 2} cy={gy - 160} r={160} fill="#fde047" opacity={0.22} />);
+      deco.push(<circle key="sun" cx={W / 2} cy={gy - 160} r={116} fill={accent} />);
+      for (let i = 0; i < 5; i++) deco.push(<ellipse key={`c${i}`} cx={R(0, W)} cy={R(80, 260)} rx={R(90, 160)} ry={28} fill="#ffe4e6" opacity={0.72} />);
+      deco.push(<path key="hills" d={`M 0 ${gy - 60} Q ${W * 0.4} ${gy - 160} ${W} ${gy - 60} L ${W} ${gy} L 0 ${gy} Z`} fill={bottom} opacity={0.75} />);
       break;
     case 9:
-      for (let i = 0; i < 90; i++) deco.push(<circle key={`s${i}`} cx={R(0, W)} cy={R(0, gy * 0.7)} r={R(1, 2.5)} fill="#ffffff" opacity={R(0.3, 1)} />);
-      deco.push(<circle key="moon" cx={W * 0.85} cy={160} r={50} fill="#fef9c3" />);
+      for (let i = 0; i < 95; i++) deco.push(<circle key={`s${i}`} cx={R(0, W)} cy={R(0, gy * 0.72)} r={R(1, 2.5)} fill="#ffffff" opacity={R(0.3, 1)} />);
+      deco.push(<circle key="moon-glow" cx={W * 0.84} cy={156} r={76} fill="#fef9c3" opacity={0.2} />);
+      deco.push(<circle key="moon" cx={W * 0.84} cy={156} r={48} fill="#fef9c3" />);
       deco.push(<path key="hill" d={`M 0 ${gy - 40} Q ${W * 0.5} ${gy - 140} ${W} ${gy - 40} L ${W} ${gy} L 0 ${gy} Z`} fill={accent} opacity={0.5} />);
+      break;
+    case 10:
+      // Family Guy / Sitcom Living Room Couch Set
+      deco.push(
+        <g key="sitcom-livingroom">
+          <rect x={0} y={0} width={W} height={gy} fill={top} />
+          <rect x={0} y={gy - 110} width={W} height={110} fill="#e8d2b0" stroke="#7c5a36" strokeWidth={3} />
+          <rect x={0} y={gy - 18} width={W} height={18} fill="#f8fafc" stroke="#1e293b" strokeWidth={2} />
+          {/* Curtained Window */}
+          <rect x={W * 0.1} y={gy * 0.15} width={220} height={210} fill="#bae6fd" stroke="#f8fafc" strokeWidth={12} />
+          <line x1={W * 0.1 + 110} y1={gy * 0.15} x2={W * 0.1 + 110} y2={gy * 0.15 + 210} stroke="#f8fafc" strokeWidth={7} />
+          <line x1={W * 0.1} y1={gy * 0.15 + 105} x2={W * 0.1 + 220} y2={gy * 0.15 + 105} stroke="#f8fafc" strokeWidth={7} />
+          <path d={`M ${W * 0.1 - 16} ${gy * 0.15 - 6} L ${W * 0.1 + 38} ${gy * 0.15 - 6} L ${W * 0.1 + 18} ${gy * 0.15 + 225} L ${W * 0.1 - 24} ${gy * 0.15 + 225} Z`} fill={accent} stroke="#111827" strokeWidth={2.5} />
+          <path d={`M ${W * 0.1 + 182} ${gy * 0.15 - 6} L ${W * 0.1 + 236} ${gy * 0.15 - 6} L ${W * 0.1 + 244} ${gy * 0.15 + 225} L ${W * 0.1 + 202} ${gy * 0.15 + 225} Z`} fill={accent} stroke="#111827" strokeWidth={2.5} />
+          {/* Framed Wall Art */}
+          <rect x={W * 0.43} y={gy * 0.16} width={180} height={115} fill="#fef3c7" stroke="#78350f" strokeWidth={9} />
+          <circle cx={W * 0.43 + 125} cy={gy * 0.16 + 42} r={18} fill="#fb923c" />
+          <path d={`M ${W * 0.43 + 10} ${gy * 0.16 + 98} L ${W * 0.43 + 68} ${gy * 0.16 + 45} L ${W * 0.43 + 126} ${gy * 0.16 + 98} Z`} fill="#4d7c0f" />
+          {/* Floor Lamp */}
+          <circle cx={W * 0.84} cy={gy - 280} r={95} fill="#fef08a" opacity={0.28} />
+          <rect x={W * 0.84 - 5} y={gy - 250} width={10} height={250} fill="#78350f" stroke="#111827" strokeWidth={2} />
+          <ellipse cx={W * 0.84} cy={gy - 2} rx={36} ry={8} fill="#78350f" stroke="#111827" strokeWidth={2} />
+          <polygon points={`${W * 0.84 - 44},${gy - 245} ${W * 0.84 - 24},${gy - 305} ${W * 0.84 + 24},${gy - 305} ${W * 0.84 + 44},${gy - 245}`} fill="#fde68a" stroke="#111827" strokeWidth={2.5} />
+          {/* Classic Sitcom Sofa */}
+          <g transform={`translate(${W * 0.5} ${gy - 4})`}>
+            <rect x={-210} y={-152} width={420} height={92} rx={22} fill={accent} stroke="#111827" strokeWidth={3} />
+            <rect x={-206} y={-74} width={412} height={58} rx={12} fill={accent} stroke="#111827" strokeWidth={3} />
+            <line x1={-70} y1={-136} x2={-70} y2={-18} stroke="rgba(0,0,0,0.3)" strokeWidth={2.5} />
+            <line x1={70} y1={-136} x2={70} y2={-18} stroke="rgba(0,0,0,0.3)" strokeWidth={2.5} />
+            <rect x={-228} y={-106} width={44} height={92} rx={18} fill={accent} stroke="#111827" strokeWidth={3} />
+            <rect x={184} y={-106} width={44} height={92} rx={18} fill={accent} stroke="#111827" strokeWidth={3} />
+          </g>
+          {/* Rug */}
+          <ellipse cx={W * 0.5} cy={gy + (H - gy) * 0.52} rx={W * 0.34} ry={(H - gy) * 0.36} fill="#9a3412" stroke="#fde68a" strokeWidth={5} />
+        </g>,
+      );
+      break;
+    case 11:
+      // Suburban Street (Family Guy Quahog / Griffins House vibe)
+      deco.push(
+        <g key="suburb-street">
+          <ellipse cx={W * 0.2} cy={100} rx={88} ry={34} fill="#ffffff" />
+          <ellipse cx={W * 0.72} cy={125} rx={104} ry={38} fill="#ffffff" />
+          <path d={`M 0 ${gy - 70} Q ${W * 0.35} ${gy - 130} ${W * 0.7} ${gy - 75} T ${W} ${gy - 90} L ${W} ${gy} L 0 ${gy} Z`} fill="#4d9b3b" opacity={0.75} />
+          {/* Two-Story House */}
+          <g transform={`translate(${W * 0.54} ${gy - 36})`}>
+            <rect x={-210} y={-230} width={420} height={230} fill="#f8fafc" stroke="#1e293b" strokeWidth={3} />
+            <polygon points="-240,-228 0,-348 240,-228" fill="#475569" stroke="#1e293b" strokeWidth={3} />
+            <rect x={125} y={-328} width={34} height={68} fill="#991b1b" stroke="#1e293b" strokeWidth={2.5} />
+            <rect x={-36} y={-105} width={72} height={105} fill="#b91c1c" stroke="#1e293b" strokeWidth={2.5} />
+            {[-145, 95].map((wx, k) => (
+              <g key={k}>
+                <rect x={wx} y={-195} width={64} height={64} fill="#bae6fd" stroke="#1e293b" strokeWidth={2.5} />
+                <rect x={wx} y={-102} width={64} height={64} fill="#bae6fd" stroke="#1e293b" strokeWidth={2.5} />
+              </g>
+            ))}
+          </g>
+          {/* White Picket Fence */}
+          <rect x={0} y={gy - 66} width={W} height={8} fill="#f8fafc" stroke="#334155" strokeWidth={1.5} />
+          <rect x={0} y={gy - 30} width={W} height={8} fill="#f8fafc" stroke="#334155" strokeWidth={1.5} />
+          {Array.from({ length: 28 }, (_, i) => (
+            <polygon key={`pf${i}`} points={`${i * 48 + 4},${gy} ${i * 48 + 4},${gy - 82} ${i * 48 + 16},${gy - 96} ${i * 48 + 28},${gy - 82} ${i * 48 + 28},${gy}`} fill="#f8fafc" stroke="#334155" strokeWidth={1.8} />
+          ))}
+          {/* Sidewalk */}
+          <rect x={0} y={gy} width={W} height={36} fill="#cbd5e1" stroke="#334155" strokeWidth={2} />
+        </g>,
+      );
+      break;
+    case 12:
+      // Snowy Bus Stop (South Park classic!)
+      deco.push(
+        <g key="bus-stop">
+          {Array.from({ length: 5 }, (_, i) => {
+            const x = i * (W / 4.2) - 60;
+            const pk = gy - 290 - (i % 2) * 90;
+            return (
+              <g key={`sm${i}`}>
+                <polygon points={`${x},${gy} ${x + 190},${pk} ${x + 380},${gy}`} fill="#8fa8c8" stroke="#1e293b" strokeWidth={2.5} />
+                <polygon points={`${x + 190},${pk} ${x + 132},${pk + 115} ${x + 170},${pk + 96} ${x + 194},${pk + 120} ${x + 248},${pk + 112}`} fill="#ffffff" />
+              </g>
+            );
+          })}
+          {Array.from({ length: 12 }, (_, i) => {
+            const px = i * (W / 11);
+            const h = 110 + (i % 3) * 35;
+            return <polygon key={`sp${i}`} points={`${px},${gy - h} ${px - 44},${gy} ${px + 44},${gy}`} fill="#1b4332" stroke="#0f172a" strokeWidth={2} />;
+          })}
+          {/* Snowbank */}
+          <path d={`M 0 ${gy - 18} Q ${W * 0.25} ${gy - 36} ${W * 0.55} ${gy - 16} T ${W} ${gy - 22} L ${W} ${gy + 16} L 0 ${gy + 16} Z`} fill="#ffffff" stroke="#cbd5e1" strokeWidth={2} />
+          {/* Bus Stop Post & Sign */}
+          <g transform={`translate(${W * 0.82} ${gy})`}>
+            <rect x={-7} y={-230} width={14} height={230} fill="#78350f" stroke="#111827" strokeWidth={2.5} />
+            <rect x={-46} y={-295} width={92} height={74} rx={8} fill="#facc15" stroke="#111827" strokeWidth={3} />
+            <text x={0} y={-262} textAnchor="middle" fontSize={18} fontWeight={900} fill="#111827" fontFamily="Inter, sans-serif">BUS</text>
+            <text x={0} y={-238} textAnchor="middle" fontSize={18} fontWeight={900} fill="#111827" fontFamily="Inter, sans-serif">STOP</text>
+          </g>
+        </g>,
+      );
+      break;
+    case 13:
+      // Classroom
+      deco.push(
+        <g key="classroom">
+          <rect x={0} y={0} width={W} height={gy} fill={top} />
+          <rect x={0} y={gy - 18} width={W} height={18} fill="#78350f" stroke="#111827" strokeWidth={2} />
+          {/* Chalkboard */}
+          <rect x={W * 0.16} y={gy * 0.18} width={W * 0.56} height={gy * 0.46} rx={6} fill="#1b4332" stroke="#92400e" strokeWidth={12} />
+          <text x={W * 0.22} y={gy * 0.34} fontSize={26} fill="rgba(255,255,255,0.65)" fontFamily="cursive">2 + 2 = ?</text>
+          <text x={W * 0.46} y={gy * 0.52} fontSize={22} fill="rgba(254,240,138,0.6)" fontFamily="cursive">A  B  C  D</text>
+          {/* Wall Clock */}
+          <circle cx={W * 0.84} cy={gy * 0.26} r={44} fill="#ffffff" stroke="#1e293b" strokeWidth={6} />
+          <line x1={W * 0.84} y1={gy * 0.26} x2={W * 0.84} y2={gy * 0.26 - 26} stroke="#1e293b" strokeWidth={4} strokeLinecap="round" />
+          <line x1={W * 0.84} y1={gy * 0.26} x2={W * 0.84 + 22} y2={gy * 0.26} stroke="#ef4444" strokeWidth={3} strokeLinecap="round" />
+        </g>,
+      );
+      break;
+    case 14:
+      // Podcast / Talk Show Desk
+      deco.push(
+        <g key="podcast-studio">
+          <rect x={0} y={0} width={W} height={gy} fill={top} />
+          {[-1, 0, 1].map((s) => (
+            <polygon key={s} points={`${W * (0.5 + s * 0.28)},0 ${W * (0.5 + s * 0.28) - 180},${gy} ${W * (0.5 + s * 0.28) + 180},${gy}`} fill="#facc15" opacity={0.07} />
+          ))}
+          <rect x={W * 0.33} y={80} width={W * 0.34} height={86} rx={14} fill="#09090b" stroke="#ef4444" strokeWidth={4} />
+          <text x={W * 0.5} y={136} textAnchor="middle" fontSize={36} fontWeight={900} fill="#f87171" letterSpacing="0.16em" fontFamily="Inter, sans-serif">ON AIR</text>
+          {/* Anchor / Podcast Desk */}
+          <g transform={`translate(${W * 0.5} ${gy})`}>
+            <polygon points="-240,-96 240,-96 220,0 -220,0" fill="#78350f" stroke="#111827" strokeWidth={3} />
+            <rect x={-255} y={-110} width={510} height={18} rx={6} fill="#92400e" stroke="#111827" strokeWidth={3} />
+            <rect x={-90} y={-136} width={18} height={26} rx={4} fill="#f8fafc" stroke="#111827" strokeWidth={2} />
+            <rect x={72} y={-136} width={18} height={26} rx={4} fill="#f8fafc" stroke="#111827" strokeWidth={2} />
+          </g>
+        </g>,
+      );
       break;
     default:
       break;

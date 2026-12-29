@@ -2,9 +2,9 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Copy, ImagePlus, Paintbrush, Play, Search, Trash2, Users, Palette, Sparkles, Wand2, X } from "lucide-react";
 import { useStudio2d, type Tab2D, DEFAULT_DRAFT } from "./store2d";
-import type { Appearance, Species, AudioClip2D, CameraClip2D, CamShot } from "./types2d";
+import type { Appearance, ArtStyle2D, Species, AudioClip2D, CameraClip2D, CamShot } from "./types2d";
 import {
-  EXPRESSION_OPTIONS, ANIMAL_EXPRESSION_OPTIONS, GESTURE_OPTIONS, OBJECT_FAMILIES, OBJECT_PALETTES, OBJECT_VARIANTS,
+  ART_STYLE_OPTIONS, NOSE_STYLES, EXPRESSION_OPTIONS, ANIMAL_EXPRESSION_OPTIONS, GESTURE_OPTIONS, OBJECT_FAMILIES, OBJECT_PALETTES, OBJECT_VARIANTS,
   SCENE_KINDS, SCENE_PALETTES, DEFAULT_SCENE_PALETTE, SKIN_TONES, HAIR_COLORS, HAIR_STYLES, CLOTH, SHOE_COLORS, EYE_COLORS, BUILDS, HATS,
   STANCE_OPTIONS, SPEED_OPTIONS, INTENSITY_OPTIONS, PHASE_OPTIONS, appearanceFromIndex, motionCombos, objectCombos,
   sceneCombos, SPECIES_LIST, ANIMAL_STANCE_OPTIONS, OUTFIT_OPTIONS, BOTTOM_OPTIONS, GLASSES_OPTIONS, NECKWEAR_OPTIONS,
@@ -310,6 +310,20 @@ function CustomCharacterDesigner({ onDone }: { onDone: () => void }) {
 
           {subTab === "face" && (
             <div className="space-y-2.5">
+              <Field label="Animation Art Style">
+                <Select
+                  value={app.artStyle ?? "tv"}
+                  onChange={(v) => set({ artStyle: v as ArtStyle2D })}
+                  options={ART_STYLE_OPTIONS}
+                />
+              </Field>
+              <Field label="Nose Style">
+                <Select
+                  value={app.noseStyle ?? 0}
+                  onChange={(v) => set({ noseStyle: v })}
+                  options={NOSE_STYLES.map((n, i) => ({ value: i, label: n }))}
+                />
+              </Field>
               <Field label="Skin Tone">
                 <div className="flex items-center gap-2">
                   <ColorInput value={app.skin} onChange={(v) => set({ skin: v })} />
@@ -920,7 +934,27 @@ function ActorEditor({ id }: { id: string }) {
 
       {!animal ? (
         <div className="space-y-2 rounded-lg border border-white/5 bg-white/[0.02] p-2.5">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#ffb36b]">👗 Dress & Outfit Design</div>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#ffb36b]">🎬 Art Style & Character Look</div>
+          <Field label="Show / Animation Style">
+            <Select
+              value={a.artStyle ?? "tv"}
+              onChange={(v) => set({ artStyle: v as ArtStyle2D })}
+              options={ART_STYLE_OPTIONS}
+            />
+          </Field>
+          <button
+            onClick={() => {
+              const st = useStudio2d.getState();
+              const targetStyle = a.artStyle ?? "tv";
+              for (const act of st.actors) st.setAppearance(act.id, { artStyle: targetStyle });
+            }}
+            className="w-full rounded border border-amber-400/30 bg-amber-500/10 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
+            title="Apply this art style to every human character in the scene"
+          >
+            Apply Style to Entire Cast
+          </button>
+
+          <div className="pt-1 border-t border-white/10 text-[10px] font-bold uppercase tracking-wider text-[#ffb36b]">👗 Dress & Outfit Design</div>
           
           <Field label="Outfit / Dress Style">
             <Select
@@ -1001,6 +1035,13 @@ function ActorEditor({ id }: { id: string }) {
             </div>
             <Swatches colors={EYE_COLORS} value={a.eyes} onPick={(v) => set({ eyes: v })} />
           </Field>
+          <Field label="Nose Style">
+            <Select
+              value={a.noseStyle ?? 0}
+              onChange={(v) => set({ noseStyle: v })}
+              options={NOSE_STYLES.map((n, i) => ({ value: i, label: n }))}
+            />
+          </Field>
           <Field label="Build">
             <Select value={a.build} onChange={(v) => set({ build: v })} options={BUILDS.map((b) => ({ value: b.v, label: b.label }))} />
           </Field>
@@ -1056,6 +1097,13 @@ function ActorEditor({ id }: { id: string }) {
               <ColorInput value={a.eyes} onChange={(v) => set({ eyes: v })} />
             </div>
             <Swatches colors={EYE_COLORS} value={a.eyes} onPick={(v) => set({ eyes: v })} />
+          </Field>
+          <Field label="Nose Style">
+            <Select
+              value={a.noseStyle ?? 0}
+              onChange={(v) => set({ noseStyle: v })}
+              options={NOSE_STYLES.map((n, i) => ({ value: i, label: n }))}
+            />
           </Field>
         </div>
       )}

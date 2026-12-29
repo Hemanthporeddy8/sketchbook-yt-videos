@@ -21,7 +21,10 @@ export interface CreatureData {
   name?: string;
 }
 
+export type ArtStyle2D = "tv" | "realistic" | "cutout";
+
 export interface Appearance {
+  artStyle?: ArtStyle2D; // "tv" (Family Guy / sitcom), "realistic" (graphic novel), "cutout" (South Park)
   skin: string;
   hair: string;
   hairStyle: number; // 0 bald, 1 short, 2 long, 3 spiky, 4 bun, 5 afro, 6 ponytail, 7 curly, 8 dreadlocks, 9 bob cut, 10 mohawk
@@ -45,6 +48,7 @@ export interface Appearance {
   neckwear?: number; // 0 none, 1 necktie, 2 bow-tie, 3 scarf, 4 necklace
   neckwearColor?: string;
   dressImage?: string; // data URL of user uploaded dress artwork/fabric pattern
+  noseStyle?: number; // 0 sitcom curve, 1 button, 2 pointed, 3 broad
 }
 
 export interface Actor2D {

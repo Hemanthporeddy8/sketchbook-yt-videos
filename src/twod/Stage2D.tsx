@@ -155,7 +155,7 @@ export function Stage2D() {
   const gy = groundOf(aspect);
   const gyRef = useRef(gy);
   gyRef.current = gy;
-  const [showRuler, setShowRuler] = useState(true);
+  const [showRuler, setShowRuler] = useState(false);
   const [full, setFull] = useState(false);
   const [curScene, setCurScene] = useState<{ kind: number; palette: number }>({ kind: scene.kind, palette: scene.palette });
   const svgRef = useRef<SVGSVGElement>(null);
@@ -621,30 +621,37 @@ export function Stage2D() {
             )}
           </svg>
         )}
-        <div className="pointer-events-none absolute left-2 top-2 flex gap-1.5">
-          <span className="rounded bg-black/60 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-slate-200">{aspect}</span>
-          <span className={`rounded px-2 py-0.5 text-[10px] font-semibold tracking-wide ${playing ? "bg-emerald-500/90 text-black" : "bg-[#e87d0d]/90 text-black"}`}>
-            {playing ? "PLAY" : "EDIT"}
-          </span>
-        </div>
-        <div className="absolute right-2 top-2 flex gap-1.5">
-          {selPos && <span className="rounded bg-black/60 px-2 py-0.5 font-mono text-[10px] text-emerald-300">{selPos}</span>}
-          <button
-            onClick={() => setShowRulerGrid(!showRulerGrid)}
-            className={`rounded px-2 py-0.5 text-[10px] font-semibold flex items-center gap-1 transition ${
-              showRulerGrid ? "bg-amber-400 text-black font-bold shadow" : "bg-black/60 text-amber-200/80 hover:bg-black/80"
-            }`}
-            title="Toggle Scale Comparison Altitude Grid (0m - 828m)"
-          >
-            📏 Height Ruler {showRulerGrid ? "ON" : "OFF"}
-          </button>
-          <button onClick={() => setShowRuler((v) => !v)} className={`rounded px-2 py-0.5 text-[10px] font-semibold ${showRuler ? "bg-[#e87d0d] text-black" : "bg-black/60 text-slate-300"}`} title="Show or hide the position ruler">
-            XY Ruler
-          </button>
-          <button onClick={toggleFull} className="flex items-center gap-1 rounded-md bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-black/80" title="Fullscreen">
-            {full ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-            {full ? "Exit" : "Fullscreen"}
-          </button>
+        <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1 rounded-md border border-white/10 bg-black/70 px-1.5 py-0.5 backdrop-blur-sm">
+            <span className="text-[10px] font-semibold tracking-wide text-slate-200">{aspect}</span>
+            <span className="text-slate-500">·</span>
+            <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wide ${playing ? "bg-emerald-500 text-black" : "bg-[#e87d0d] text-black"}`}>
+              {playing ? "PLAY" : "EDIT"}
+            </span>
+          </div>
+          <div className="pointer-events-auto flex items-center gap-1 rounded-md border border-white/10 bg-black/70 p-0.5 backdrop-blur-sm">
+            {selPos && <span className="hidden sm:inline px-1.5 font-mono text-[10px] text-emerald-300">{selPos}</span>}
+            <button
+              onClick={() => setShowRulerGrid(!showRulerGrid)}
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${
+                showRulerGrid ? "bg-amber-400 text-black font-bold" : "text-amber-200/80 hover:bg-white/10"
+              }`}
+              title="Toggle Scale Comparison Altitude Grid (0m - 828m)"
+            >
+              Grid
+            </button>
+            <button
+              onClick={() => setShowRuler((v) => !v)}
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold transition ${showRuler ? "bg-[#e87d0d] text-black font-bold" : "text-slate-300 hover:bg-white/10"}`}
+              title="Show or hide XY position ruler"
+            >
+              Ruler
+            </button>
+            <button onClick={toggleFull} className="flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-white/10" title="Fullscreen">
+              {full ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+              <span className="hidden sm:inline">{full ? "Exit" : "Fullscreen"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

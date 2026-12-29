@@ -69,9 +69,27 @@ function starter() {
   const a2 = uid();
   const a3 = uid();
   const actors: Actor2D[] = [
-    { id: a1, name: "Ava", app: appearanceFromIndex(3), species: "human", x: 420, facing: 1, scale: DEFAULT_SCALE, depth: 1 },
-    { id: a2, name: "Ben", app: appearanceFromIndex(17), species: "human", x: 860, facing: -1, scale: DEFAULT_SCALE, depth: 1 },
-    { id: a3, name: "Mochi", app: appearanceFromIndex(41), species: "cat", x: 640, facing: 1, scale: 0.85, depth: 1 },
+    {
+      id: a1,
+      name: "Ava",
+      app: { ...appearanceFromIndex(3, "girl"), artStyle: "tv", hat: 0, glasses: 0, hairStyle: 2, outfit: 1, outfitColor: "#ec4899", accentColor: "#fef08a", noseStyle: 1 },
+      species: "girl",
+      x: 420,
+      facing: 1,
+      scale: DEFAULT_SCALE,
+      depth: 1,
+    },
+    {
+      id: a2,
+      name: "Ben",
+      app: { ...appearanceFromIndex(17, "human"), artStyle: "tv", hat: 0, glasses: 1, glassesColor: "#111827", hairStyle: 1, outfit: 4, outfitColor: "#2563eb", accentColor: "#dc2626", noseStyle: 0 },
+      species: "human",
+      x: 860,
+      facing: -1,
+      scale: DEFAULT_SCALE,
+      depth: 1,
+    },
+    { id: a3, name: "Mochi", app: appearanceFromIndex(41, "cat"), species: "cat", x: 640, facing: 1, scale: 0.85, depth: 1 },
   ];
   const clips: Clip2D[] = [
     makeClip({ actorId: a1, start: 0.5, duration: 3, kind: "walk", toX: 620, gesture: "none" }),

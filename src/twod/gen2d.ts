@@ -1,6 +1,14 @@
 import { mulberry32 } from "../lib/util";
 import { EXPRESSION_LIST, GESTURES, SANDBOX_ACTIONS, STANCES } from "../sandbox/actions";
-import type { Appearance, Species } from "./types2d";
+import type { Appearance, ArtStyle2D, Species } from "./types2d";
+
+export const ART_STYLE_OPTIONS: { value: ArtStyle2D; label: string }[] = [
+  { value: "tv", label: "📺 TV Sitcom (Family Guy)" },
+  { value: "realistic", label: "🎬 Realistic Graphic Novel" },
+  { value: "cutout", label: "✂️ Paper Cutout (South Park)" },
+];
+
+export const NOSE_STYLES = ["TV Sitcom", "Button", "Sharp / Pointed", "Broad"];
 
 /* Generators for the 2D studio. Everything is deterministic: the same index always gives the same look. */
 
@@ -80,23 +88,31 @@ export const OBJECT_PALETTES: [string, string, string][] = [
 ];
 export const OBJECT_VARIANTS = [0.8, 1, 1.25];
 
-export const SCENE_KINDS = ["Park", "Beach", "City", "Room", "Forest", "Space", "Snow", "Desert", "Sunset", "Night"];
+export const SCENE_KINDS = [
+  "Park", "Beach", "City", "Room", "Forest", "Space", "Snow", "Desert", "Sunset", "Night",
+  "Living Room", "Suburb Street", "Bus Stop", "Classroom", "Podcast Desk",
+];
 /** [sky top, sky bottom, ground, accent] */
 export const SCENE_PALETTES: [string, string, string, string][] = [
-  ["#4f9cf0", "#c8e9ff", "#6abf4b", "#3f8f2f"],
+  ["#4f9cf0", "#c8e9ff", "#58b33b", "#38842a"],
   ["#29a8e0", "#bdeeff", "#f7e3a1", "#1e88e5"],
   ["#0f172a", "#312e81", "#1f2937", "#f472b6"],
-  ["#fef3c7", "#fde68a", "#a16207", "#fb923c"],
+  ["#fef3c7", "#fde68a", "#92571a", "#fb923c"],
   ["#2b5d48", "#a7d3b4", "#24492a", "#14532d"],
   ["#000005", "#1e1b4b", "#4b4b55", "#fcd34d"],
   ["#7aa6d6", "#eaf4ff", "#f5fbff", "#cfe6f5"],
   ["#2f6fb5", "#ffd9a0", "#e0b15c", "#c48a3a"],
   ["#7c3aed", "#fb923c", "#5a3a7a", "#ffb36b"],
   ["#1e1b4b", "#0b1026", "#111827", "#7dd3fc"],
+  ["#f3dfc1", "#e5c396", "#8b5a2b", "#b91c1c"],
+  ["#5bb4f2", "#d8f0ff", "#59aa42", "#e2e8f0"],
+  ["#76a5d6", "#dcebfa", "#f1f5f9", "#cbd5e1"],
+  ["#e2ece9", "#cddafd", "#a88358", "#1b4332"],
+  ["#18181b", "#27272a", "#0f172a", "#ef4444"],
 ];
 
 /** Each built-in background has a default palette (its kind picks the deco, the palette picks the colors). */
-export const DEFAULT_SCENE_PALETTE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const DEFAULT_SCENE_PALETTE = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
 export const SPEED_OPTIONS = [0.5, 1, 1.5, 2];
 export const INTENSITY_OPTIONS = [0.5, 1, 1.5];
@@ -151,28 +167,30 @@ export const isAnimal = (sp: Species) => sp !== "human" && sp !== "girl";
 export function appearanceFromIndex(i: number, species: Species = "human"): Appearance {
   const r = mulberry32(90210 + i * 7919);
   const pick = <T,>(arr: T[]): T => arr[Math.floor(r() * arr.length)];
-  const base = {
+  const base: Appearance = {
+    artStyle: "tv",
     skin: pick(SKIN_TONES),
     hair: pick(HAIR_COLORS),
     hairStyle: Math.floor(r() * HAIR_STYLES.length),
-    beard: r() < 0.3,
+    beard: r() < 0.25,
     beardColor: pick(HAIR_COLORS),
     shirt: pick(CLOTH),
     pants: pick(CLOTH),
     shoes: pick(SHOE_COLORS),
     eyes: pick(EYE_COLORS),
     build: BUILDS[Math.floor(r() * BUILDS.length)].v,
-    hat: r() < 0.35 ? 1 + Math.floor(r() * (HATS.length - 1)) : 0,
+    hat: r() < 0.22 ? 1 + Math.floor(r() * (HATS.length - 1)) : 0,
     hatColor: pick(CLOTH),
     dress: false,
     dressColor: pick(CLOTH),
     outfit: 0,
     accentColor: pick(CLOTH),
     bottomCut: 0,
-    glasses: r() < 0.2 ? 1 + Math.floor(r() * (GLASSES_OPTIONS.length - 1)) : 0,
+    glasses: r() < 0.16 ? 1 + Math.floor(r() * (GLASSES_OPTIONS.length - 1)) : 0,
     glassesColor: pick(["#1f2937", "#0f172a", "#78350f", "#b45309", "#000000"]),
     neckwear: r() < 0.15 ? 1 + Math.floor(r() * (NECKWEAR_OPTIONS.length - 1)) : 0,
     neckwearColor: pick(CLOTH),
+    noseStyle: Math.floor(r() * 4),
   };
   if (species === "girl") {
     return {
