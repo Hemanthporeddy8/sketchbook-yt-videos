@@ -79,6 +79,7 @@ export const STARTER_CHARACTERS: CustomCharacter[] = [
       outfitAccent: "#f4a261",
       trimMetal: "#e2b857",
       glasses: true,
+      modelHint: "female",
     },
   },
   {

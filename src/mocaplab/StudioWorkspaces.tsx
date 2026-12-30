@@ -43,6 +43,7 @@ import {
   useMocapLab,
   type DemoMood,
 } from "./livePerformance";
+import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 import { Mocap3DStage, type Director3DActorSpec, type DirectorCameraId } from "./Mocap3DStage";
 import { Style2DPuppet, type Director2DActorSpec } from "./Style2DPuppet";
 import type { ActorForm } from "./sculptedRig";
@@ -95,6 +96,7 @@ const DIRECTOR_CAMS: { id: DirectorCameraId; label: string }[] = [
   { id: "hero", label: "Low Hero" },
   { id: "drone", label: "High Drone" },
   { id: "side", label: "Side Cut" },
+  { id: "orbit360", label: "360° Orbit" },
 ];
 
 const PUPPET_FX_LIST: { id: PuppetFxKind; label: string }[] = [
@@ -193,8 +195,8 @@ const ACTOR_FORMS: Array<{ id: ActorForm; label: string; group: "Human" | "Non-H
 ];
 
 export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }) {
-  const setAppMode = useStore((s) => s.setMode);
-  const [subView, setSubView] = useState<"stage" | "characters" | "sets">("stage");
+  const [subView, setSubView] = useState<"stage" | "characters" | "sets" | "editor">("stage");
+  const [camResetToken, setCamResetToken] = useState(0);
 
   const source = useMocapLab((s) => s.source);
   const cameraStarting = useMocapLab((s) => s.cameraStarting);
@@ -535,15 +537,15 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
         }}
       />
 
-      {/* Top Production Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0d1017] px-4 py-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* Top Production Bar (clean wrap on narrower laptops, zero button overlap) */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d1017] px-3 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-black/45 p-0.5">
             <button
               type="button"
               onClick={() => setSubView("stage")}
               className={cn(
-                "rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
+                "whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
                 subView === "stage" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-300 hover:text-white",
               )}
             >
@@ -553,34 +555,45 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               type="button"
               onClick={() => setSubView("characters")}
               className={cn(
-                "flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
+                "flex whitespace-nowrap items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
                 subView === "characters" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-300 hover:text-white",
               )}
             >
-              <Users className="h-3 w-3" /> Characters & Non-Human
+              <Users className="h-3 w-3" /> Cast
             </button>
             <button
               type="button"
               onClick={() => setSubView("sets")}
               className={cn(
-                "flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
+                "flex whitespace-nowrap items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
                 subView === "sets" ? "bg-amber-500 text-slate-950 font-bold" : "text-slate-300 hover:text-white",
               )}
             >
               <Layers className="h-3 w-3" /> Sets & Props
             </button>
+            <button
+              type="button"
+              onClick={() => setSubView("editor")}
+              className={cn(
+                "flex whitespace-nowrap items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
+                subView === "editor" ? "bg-emerald-400 text-slate-950 font-bold" : "text-emerald-300 hover:text-white",
+              )}
+            >
+              <Film className="h-3 w-3" /> Video Editor {takes.length > 0 ? `(${takes.length})` : ""}
+            </button>
           </div>
-          <span className={cn("hidden truncate text-xs xl:inline", error ? "text-amber-300" : "text-slate-400")} title={error || status}>
+          <span className={cn("hidden truncate text-xs 2xl:inline", error ? "text-amber-300" : "text-slate-400")} title={error || status}>
             {error || status}
           </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        {subView !== "editor" && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {cameraOnOrStarting ? (
             <button
               type="button"
               onClick={handleStopCamera}
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-400/50 bg-red-600/25 px-3 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-600/40"
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-400/50 bg-red-600/25 px-2.5 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-600/40"
             >
               <CameraOff className="h-3.5 w-3.5" /> Stop Camera
             </button>
@@ -589,7 +602,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               type="button"
               onClick={handleStartWebcam}
               disabled={loadingModels}
-              className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+              className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
             >
               <Camera className="h-3.5 w-3.5" /> {loadingModels ? "Loading…" : "Act on Camera"}
             </button>
@@ -610,21 +623,21 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               type="button"
               onClick={() => setFrameRatio("9:16")}
               className={cn(
-                "flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition",
+                "flex whitespace-nowrap items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition",
                 frameRatio === "9:16" ? "bg-white/15 text-white" : "text-slate-400 hover:text-white",
               )}
             >
-              <Smartphone className="h-3 w-3" /> 9:16 Shorts
+              <Smartphone className="h-3 w-3" /> 9:16
             </button>
             <button
               type="button"
               onClick={() => setFrameRatio("16:9")}
               className={cn(
-                "flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition",
+                "flex whitespace-nowrap items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition",
                 frameRatio === "16:9" ? "bg-white/15 text-white" : "text-slate-400 hover:text-white",
               )}
             >
-              <Film className="h-3 w-3" /> 16:9 Film
+              <Film className="h-3 w-3" /> 16:9
             </button>
           </div>
 
@@ -632,7 +645,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
             type="button"
             onClick={handleRecordToggle}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition",
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition",
               recording
                 ? "bg-red-600 text-white hover:bg-red-500"
                 : countdown !== null
@@ -652,26 +665,20 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               </>
             )}
           </button>
-
-          {takes.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setAppMode("editor")}
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
-            >
-              <Film className="h-3.5 w-3.5" /> Video Editor ({takes.length})
-            </button>
-          )}
         </div>
+        )}
       </div>
 
-      {subView === "characters" ? (
+      {subView === "editor" ? (
+        <VideoEditorWorkspace onBackToStage={() => setSubView("stage")} />
+      ) : subView === "characters" ? (
         <CharacterWorkshop onBackToStage={() => setSubView("stage")} />
       ) : subView === "sets" ? (
         <SetDesignerWorkspace defaultPreview={stageKind} onBackToStage={() => setSubView("stage")} />
       ) : (
-      /* Main Unobstructed Stage */
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[#06080c] p-3 pb-24">
+      /* Main Unobstructed Stage + Non-overlapping Bottom Director Bar */
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#06080c]">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2">
         <div
           className={cn(
             "relative overflow-hidden rounded-xl border border-white/10 bg-[#0d1018] shadow-2xl transition-all duration-200",
@@ -683,6 +690,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               variant="directorLot"
               directorLook={directorLook}
               directorCam={directorCam}
+              camResetToken={camResetToken}
               steppedFps={directorLook === "toon" && steppedFps}
               bodyFraming={bodyFraming}
               stageSet={stageSet}
@@ -805,25 +813,22 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
             </div>
           )}
         </div>
+        </div>
 
-        {/* Collapsible Director Control Dock */}
-        <div
-          className={cn(
-            "pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center px-4 transition-transform duration-200",
-            dockOpen ? "translate-y-0" : "translate-y-[calc(100%-26px)]",
-          )}
-        >
+        {/* Collapsible Director Control Dock (Clean flex footer so it NEVER covers characters' feet!) */}
+        <div className="flex shrink-0 flex-col items-center border-t border-white/10 bg-[#0b0e16] px-3 py-1.5">
           <button
             type="button"
             onClick={() => setDockOpen((o) => !o)}
-            className="pointer-events-auto mb-1.5 flex items-center gap-1 rounded-md border border-white/15 bg-[#0e111a] px-3 py-1 text-[11px] font-medium text-slate-300 shadow hover:text-white"
+            className="flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/5 hover:text-white"
             title="Hide/Show Controls (H)"
           >
             {dockOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
             {dockOpen ? "Hide Director Controls" : "Show Director Controls"}
           </button>
 
-          <div className="pointer-events-auto flex max-w-[min(1260px,97vw)] flex-wrap items-center justify-center gap-x-3 gap-y-2 rounded-xl border border-white/12 bg-[#0e111a]/95 px-4 py-2.5 shadow-2xl">
+          {dockOpen && (
+          <div className="mt-1 flex max-w-[min(1260px,98vw)] flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 pb-1">
             {/* 1. Active Actor Switcher (Act as Character 1, 2, 3...) */}
             <div className="flex items-center gap-1 rounded-lg bg-black/45 p-1">
               <span className="px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Act As</span>
@@ -967,7 +972,10 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
                     <button
                       key={c.id}
                       type="button"
-                      onClick={() => setDirectorCam(c.id)}
+                      onClick={() => {
+                        setDirectorCam(c.id);
+                        setCamResetToken((k) => k + 1);
+                      }}
                       className={cn(
                         "whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition",
                         directorCam === c.id ? "bg-amber-500 text-slate-950 font-semibold" : "text-slate-400 hover:text-white",
@@ -976,6 +984,14 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
                       {c.label}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setCamResetToken((k) => k + 1)}
+                    className="rounded-md px-1.5 py-1 text-[10px] font-medium text-sky-300 hover:bg-white/10"
+                    title="Drag stage to orbit 360°, right/Shift-drag to pan, scroll to zoom — click to reset angle"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
                 </div>
 
                 <input
@@ -1045,6 +1061,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               <Layers className="h-3 w-3 text-amber-400" /> Edit Set & Props
             </button>
           </div>
+          )}
         </div>
       </div>
       )}

@@ -4,6 +4,7 @@ import { useStore } from "./store";
 import { Studio2D } from "./twod/Studio2D";
 import ToonStageApp from "./toonstage/App";
 import { DirectorStageWorkspace } from "./mocaplab/StudioWorkspaces";
+import { VideoEditorWorkspace } from "./mocaplab/VideoEditorWorkspace";
 import { DisplayScreen } from "./ui/DisplayScreen";
 import { roomSync } from "./sync/roomSync";
 
@@ -36,6 +37,8 @@ export default function App() {
         <DirectorStageWorkspace stageKind="3d" />
       ) : mode === "live2d" ? (
         <DirectorStageWorkspace stageKind="2d" />
+      ) : mode === "editor" ? (
+        <VideoEditorWorkspace />
       ) : mode === "3dflat" ? (
         <ToonStageApp />
       ) : (

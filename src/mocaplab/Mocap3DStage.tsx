@@ -21,7 +21,7 @@ import { liveStageMove } from "./studioDirectorStore";
 /* Supports custom multi-actor Director Cast + live WASD movement + cameras.  */
 /* -------------------------------------------------------------------------- */
 
-export type DirectorCameraId = "face" | "closeup" | "ots" | "wide" | "hero" | "drone" | "side";
+export type DirectorCameraId = "face" | "closeup" | "ots" | "wide" | "hero" | "drone" | "side" | "orbit360";
 export type BodyFraming = "half" | "full";
 export type { StageSetId, ActionPreset };
 
@@ -59,6 +59,8 @@ export interface Mocap3DStageProps {
   activeSlotId?: string;
   /** Optional custom uploaded photo backdrop URL */
   customBgUrl?: string | null;
+  /** Increment to exit free 360° orbit and reset to active preset camera */
+  camResetToken?: number;
   /** Optional ref callback so the studio can record this exact WebGL canvas */
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
 }
@@ -124,13 +126,14 @@ const PALETTES: Record<"comedy3d" | "toon25d" | "directorMain" | "directorPartne
 };
 
 const DIRECTOR_CAMERAS: Record<DirectorCameraId, { pos: [number, number, number]; target: [number, number, number]; fov: number }> = {
-  face: { pos: [0.06, 1.72, 1.18], target: [0.0, 1.66, 0.04], fov: 26 },
-  closeup: { pos: [-0.34, 1.76, 2.28], target: [-0.52, 1.66, 0.04], fov: 35 },
-  ots: { pos: [1.58, 1.78, 2.08], target: [-0.46, 1.64, 0.02], fov: 36 },
-  wide: { pos: [0.04, 1.66, 3.65], target: [0.06, 1.54, 0.0], fov: 38 },
-  hero: { pos: [-0.72, 1.26, 2.42], target: [-0.48, 1.72, 0.0], fov: 36 },
+  face: { pos: [0.06, 1.66, 1.12], target: [0.0, 1.62, 0.04], fov: 26 },
+  closeup: { pos: [-0.34, 1.68, 2.25], target: [-0.46, 1.56, 0.04], fov: 35 },
+  ots: { pos: [1.58, 1.72, 2.08], target: [-0.46, 1.55, 0.02], fov: 36 },
+  wide: { pos: [0.04, 1.56, 3.85], target: [0.06, 1.38, 0.0], fov: 38 },
+  hero: { pos: [-0.72, 1.18, 2.42], target: [-0.48, 1.6, 0.0], fov: 36 },
   drone: { pos: [0.28, 3.45, 4.35], target: [0.0, 1.05, -0.35], fov: 44 },
-  side: { pos: [1.75, 1.68, 1.12], target: [0.0, 1.62, 0.02], fov: 34 },
+  side: { pos: [1.75, 1.6, 1.12], target: [0.0, 1.52, 0.02], fov: 34 },
+  orbit360: { pos: [0.0, 1.85, 3.5], target: [0.0, 1.32, 0.0], fov: 38 },
 };
 
 /** Procedural contact shadow texture to ground characters cleanly on the stage floor. */
@@ -212,12 +215,30 @@ export function Mocap3DStage({
   directorCast,
   activeSlotId,
   customBgUrl = null,
+  camResetToken = 0,
   onCanvasReady,
 }: Mocap3DStageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
   const customGlbUrl = useMocapLab((s) => s.customGlbUrl);
+
+  const freeOrbitRef = useRef({
+    active: false,
+    yaw: 0,
+    pitch: 0.25,
+    dist: 3.4,
+    panX: 0,
+    panY: 0,
+    dragging: false,
+    panMode: false,
+    lastX: 0,
+    lastY: 0,
+  });
+
+  useEffect(() => {
+    freeOrbitRef.current.active = false;
+  }, [directorCam, camResetToken]);
 
   const propsRef = useRef({
     steppedFps,
@@ -275,9 +296,86 @@ export function Mocap3DStage({
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
+    renderer.domElement.style.touchAction = "none";
+    renderer.domElement.style.cursor = "grab";
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
     onCanvasReady?.(renderer.domElement);
+
+    const onPointerDown = (e: PointerEvent) => {
+      const fo = freeOrbitRef.current;
+      if (!fo.active) {
+        const dx = camera.position.x - _curTarget.x;
+        const dy = camera.position.y - _curTarget.y;
+        const dz = camera.position.z - _curTarget.z;
+        const d = Math.hypot(dx, dy, dz) || 3.2;
+        fo.dist = THREE.MathUtils.clamp(d, 0.9, 10.5);
+        fo.yaw = Math.atan2(dx, dz);
+        fo.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dy / d, -0.95, 0.95)), -0.15, 1.38);
+        fo.panX = 0;
+        fo.panY = 0;
+        fo.active = true;
+      }
+      fo.dragging = true;
+      fo.panMode = e.button === 2 || e.shiftKey;
+      fo.lastX = e.clientX;
+      fo.lastY = e.clientY;
+      renderer.domElement.style.cursor = "grabbing";
+      try {
+        renderer.domElement.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore pointer capture issues
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const fo = freeOrbitRef.current;
+      if (!fo.dragging) return;
+      const dx = e.clientX - fo.lastX;
+      const dy = e.clientY - fo.lastY;
+      fo.lastX = e.clientX;
+      fo.lastY = e.clientY;
+      if (fo.panMode) {
+        const panScale = fo.dist * 0.0018;
+        fo.panX = THREE.MathUtils.clamp(fo.panX - dx * panScale, -3.5, 3.5);
+        fo.panY = THREE.MathUtils.clamp(fo.panY + dy * panScale, -1.2, 2.4);
+      } else {
+        fo.yaw -= dx * 0.0085;
+        fo.pitch = THREE.MathUtils.clamp(fo.pitch + dy * 0.0065, -0.15, 1.38);
+      }
+    };
+
+    const onPointerUp = () => {
+      freeOrbitRef.current.dragging = false;
+      renderer.domElement.style.cursor = "grab";
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const fo = freeOrbitRef.current;
+      if (!fo.active) {
+        const dx = camera.position.x - _curTarget.x;
+        const dy = camera.position.y - _curTarget.y;
+        const dz = camera.position.z - _curTarget.z;
+        const d = Math.hypot(dx, dy, dz) || 3.2;
+        fo.dist = d;
+        fo.yaw = Math.atan2(dx, dz);
+        fo.pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dy / d, -0.95, 0.95)), -0.15, 1.38);
+        fo.panX = 0;
+        fo.panY = 0;
+        fo.active = true;
+      }
+      fo.dist = THREE.MathUtils.clamp(fo.dist * (e.deltaY > 0 ? 1.09 : 0.91), 0.9, 10.5);
+    };
+
+    const onCtxMenu = (e: MouseEvent) => e.preventDefault();
+
+    renderer.domElement.addEventListener("pointerdown", onPointerDown);
+    renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    renderer.domElement.addEventListener("pointercancel", onPointerUp);
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+    renderer.domElement.addEventListener("contextmenu", onCtxMenu);
 
     const onLost = (e: Event) => {
       e.preventDefault();
@@ -891,55 +989,92 @@ export function Mocap3DStage({
         }
       }
 
-      // Smoothly damp Director Lot & Half/Full Body virtual camera transitions (tracks active actor!)
+      // Smoothly damp 360° Free-Style Orbit, Orbit360 Turntable, & Director Lot cameras
       const isFull = propsRef.current.bodyFraming === "full";
-      if (variant === "directorLot") {
-        const camId = propsRef.current.directorCam;
-        const camCfg = DIRECTOR_CAMERAS[camId] ?? DIRECTOR_CAMERAS.closeup;
-        const trackActive = customCast && customCast.length > 0 && camId !== "wide" && camId !== "drone";
-        const useFullOverview = isFull && camId !== "face" && camId !== "drone";
-        const targetPosX =
-          camId === "wide" || camId === "drone"
-            ? camCfg.pos[0]
-            : trackActive
-              ? activeWorldX +
-                (camId === "ots"
-                  ? activeWorldX <= 0
-                    ? 1.85
-                    : -1.85
-                  : camId === "hero"
-                    ? -0.22
-                    : camId === "side"
-                      ? 1.55
-                      : camId === "face"
-                        ? 0.04
-                        : 0.14)
-              : useFullOverview
-                ? 0.06
-                : camCfg.pos[0];
-        const targetLookX =
-          camId === "wide" || camId === "drone"
-            ? camCfg.target[0]
-            : trackActive
-              ? activeWorldX
-              : useFullOverview
-                ? 0.06
-                : camCfg.target[0];
-        const fullZ = useFullOverview ? Math.max(camCfg.pos[2], 4.35) : camCfg.pos[2] + (trackActive ? activeWorldZ : 0);
-        const fullY = useFullOverview ? 1.24 : camCfg.pos[1];
-        const fullTargetY = useFullOverview ? 1.12 : camCfg.target[1];
-
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, targetPosX, 5.5, rawDt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, fullY, 5.5, rawDt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, fullZ, 5.5, rawDt);
-        _camTarget.set(targetLookX, fullTargetY, trackActive ? activeWorldZ : camCfg.target[2]);
-        _curTarget.lerp(_camTarget, 1 - Math.exp(-5.5 * rawDt));
-        const targetFov = useFullOverview ? 39 : camCfg.fov;
-        if (Math.abs(camera.fov - targetFov) > 0.05) {
-          camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 5.5, rawDt);
+      const fo = freeOrbitRef.current;
+      if (fo.active) {
+        const tx = activeWorldX + fo.panX;
+        const ty = (isFull ? 1.1 : 1.48) + fo.panY;
+        const tz = activeWorldZ;
+        const horiz = Math.cos(fo.pitch) * fo.dist;
+        const px = tx + Math.sin(fo.yaw) * horiz;
+        const py = Math.max(0.28, ty + Math.sin(fo.pitch) * fo.dist);
+        const pz = tz + Math.cos(fo.yaw) * horiz;
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, px, 10, rawDt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, py, 10, rawDt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, pz, 10, rawDt);
+        _camTarget.set(tx, ty, tz);
+        _curTarget.lerp(_camTarget, 1 - Math.exp(-10 * rawDt));
+        if (Math.abs(camera.fov - 38) > 0.05) {
+          camera.fov = THREE.MathUtils.damp(camera.fov, 38, 7, rawDt);
           camera.updateProjectionMatrix();
         }
         camera.lookAt(_curTarget);
+      } else if (variant === "directorLot") {
+        const camId = propsRef.current.directorCam;
+        if (camId === "orbit360") {
+          const spinYaw = livePerf.time * 0.55;
+          const dist = isFull ? 4.35 : 3.15;
+          const tx = customCast && customCast.length > 0 ? activeWorldX : 0;
+          const tz = customCast && customCast.length > 0 ? activeWorldZ : 0;
+          const ty = isFull ? 1.15 : 1.48;
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, tx + Math.sin(spinYaw) * dist, 6.5, rawDt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, ty + 0.45, 6.5, rawDt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, tz + Math.cos(spinYaw) * dist, 6.5, rawDt);
+          _camTarget.set(tx, ty, tz);
+          _curTarget.lerp(_camTarget, 1 - Math.exp(-6.5 * rawDt));
+          if (Math.abs(camera.fov - 38) > 0.05) {
+            camera.fov = THREE.MathUtils.damp(camera.fov, 38, 6, rawDt);
+            camera.updateProjectionMatrix();
+          }
+          camera.lookAt(_curTarget);
+        } else {
+          const camCfg = DIRECTOR_CAMERAS[camId] ?? DIRECTOR_CAMERAS.closeup;
+          const trackActive = customCast && customCast.length > 0 && camId !== "wide" && camId !== "drone";
+          const useFullOverview = isFull && camId !== "face" && camId !== "drone";
+          const targetPosX =
+            camId === "wide" || camId === "drone"
+              ? camCfg.pos[0]
+              : trackActive
+                ? activeWorldX +
+                  (camId === "ots"
+                    ? activeWorldX <= 0
+                      ? 1.85
+                      : -1.85
+                    : camId === "hero"
+                      ? -0.22
+                      : camId === "side"
+                        ? 1.55
+                        : camId === "face"
+                          ? 0.04
+                          : 0.14)
+                : useFullOverview
+                  ? 0.06
+                  : camCfg.pos[0];
+          const targetLookX =
+            camId === "wide" || camId === "drone"
+              ? camCfg.target[0]
+              : trackActive
+                ? activeWorldX
+                : useFullOverview
+                  ? 0.06
+                  : camCfg.target[0];
+          const fullZ = useFullOverview ? Math.max(camCfg.pos[2], 4.5) : camCfg.pos[2] + (trackActive ? activeWorldZ : 0);
+          const fullY = useFullOverview ? 1.32 : camCfg.pos[1];
+          const fullTargetY = useFullOverview ? 0.94 : camCfg.target[1];
+
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, targetPosX, 5.5, rawDt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, fullY, 5.5, rawDt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, fullZ, 5.5, rawDt);
+          _camTarget.set(targetLookX, fullTargetY, trackActive ? activeWorldZ : camCfg.target[2]);
+          _curTarget.lerp(_camTarget, 1 - Math.exp(-5.5 * rawDt));
+          const targetFov = useFullOverview ? 39 : camCfg.fov;
+          if (Math.abs(camera.fov - targetFov) > 0.05) {
+            camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 5.5, rawDt);
+            camera.updateProjectionMatrix();
+          }
+          camera.lookAt(_curTarget);
+        }
       } else {
         // Smooth transition between Half-Body & Hands vs Full-Body head-to-toe framing
         const t = livePerf.time;
@@ -988,6 +1123,12 @@ export function Mocap3DStage({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       ro.disconnect();
+      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      renderer.domElement.removeEventListener("pointercancel", onPointerUp);
+      renderer.domElement.removeEventListener("wheel", onWheel);
+      renderer.domElement.removeEventListener("contextmenu", onCtxMenu);
       renderer.domElement.removeEventListener("webglcontextlost", onLost);
       renderer.domElement.removeEventListener("webglcontextrestored", onRestored);
       onCanvasReady?.(null);
@@ -1080,7 +1221,8 @@ export function Mocap3DStage({
     glbHeadBoneRef.current = null;
 
     if (!customGlbUrl) {
-      builtIn.root.visible = true;
+      const hasCustomCast = Boolean(directorCast && directorCast.length > 0);
+      builtIn.root.visible = !hasCustomCast;
       return;
     }
 
@@ -1129,7 +1271,7 @@ export function Mocap3DStage({
     return () => {
       cancelled = true;
     };
-  }, [customGlbUrl, variant, directorLook, stageSet]);
+  }, [customGlbUrl, castSignature, variant, directorLook, stageSet]);
 
   // Dynamically update user-added 3D props, animals, and co-star characters without recreating WebGL context!
   useEffect(() => {

@@ -116,7 +116,7 @@ function probeVideoDuration(url: string): Promise<number> {
   });
 }
 
-export function VideoEditorWorkspace() {
+export function VideoEditorWorkspace({ onBackToStage }: { onBackToStage?: () => void } = {}) {
   const setAppMode = useStore((s) => s.setMode);
   const projectName = useStore((s) => s.projectName);
   const recordedTakes = useStudioDirector((s) => s.takes);
@@ -139,6 +139,8 @@ export function VideoEditorWorkspace() {
   const [recordingVo, setRecordingVo] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const monitorWrapRef = useRef<HTMLDivElement | null>(null);
+  const [monitorBox, setMonitorBox] = useState<{ w: number; h: number } | null>(null);
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const fileVideoInputRef = useRef<HTMLInputElement | null>(null);
@@ -416,7 +418,7 @@ export function VideoEditorWorkspace() {
         ctx.fillText("Add takes or import videos to start editing", dims.w / 2, dims.h / 2 - 10);
         ctx.fillStyle = "#64748b";
         ctx.font = "400 18px Inter, system-ui, sans-serif";
-        ctx.fillText("Works with Live 3D, Live 2D, and all 5 studios", dims.w / 2, dims.h / 2 + 28);
+        ctx.fillText("Works with Live 3D, Live 2D, and all studios", dims.w / 2, dims.h / 2 + 28);
       }
 
       // Draw active bold YouTube Shorts captions
@@ -450,6 +452,29 @@ export function VideoEditorWorkspace() {
     },
     [aspect, grade, clips.length, captions],
   );
+
+  // Measure center monitor box so canvas always scales cleanly (never shrinks to 128x72!)
+  useEffect(() => {
+    const el = monitorWrapRef.current;
+    if (!el) return;
+    const ratio = aspect === "9:16" ? 9 / 16 : aspect === "16:9" ? 16 / 9 : 1;
+    const compute = () => {
+      const cw = el.clientWidth;
+      const ch = el.clientHeight;
+      if (cw <= 0 || ch <= 0) return;
+      let w = cw;
+      let h = cw / ratio;
+      if (h > ch) {
+        h = ch;
+        w = ch * ratio;
+      }
+      setMonitorBox({ w: Math.max(120, Math.floor(w)), h: Math.max(90, Math.floor(h)) });
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [aspect]);
 
   // Sync hidden video element + playback loop
   const playheadRef = useRef(playhead);
@@ -630,7 +655,20 @@ export function VideoEditorWorkspace() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#07090e] text-slate-200">
       {/* Hidden media decoders & file inputs */}
-      <video ref={videoElRef} playsInline crossOrigin="anonymous" className="hidden" />
+      <video
+        ref={videoElRef}
+        playsInline
+        crossOrigin="anonymous"
+        onLoadedMetadata={() => {
+          const v = videoElRef.current;
+          if (v && !playing && v.currentTime === 0) {
+            v.currentTime = 0.05;
+          }
+        }}
+        onLoadedData={() => drawFrameAt(playheadRef.current, videoElRef.current)}
+        onSeeked={() => drawFrameAt(playheadRef.current, videoElRef.current)}
+        className="hidden"
+      />
       {audioTrack && <audio ref={audioElRef} src={audioTrack.url} className="hidden" />}
       <input
         ref={fileVideoInputRef}
@@ -655,7 +693,7 @@ export function VideoEditorWorkspace() {
       />
 
       {/* Top Editor Action Bar */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0d1017] px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-[#0d1017] px-3 py-1">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 text-xs font-bold text-white">
             <Scissors className="h-4 w-4 text-amber-400" />
@@ -721,7 +759,7 @@ export function VideoEditorWorkspace() {
       {/* Upper 3-Column Studio: Media Bin | Program Monitor | Inspector */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left: Media Bin (Takes from Live 3D/2D + Imported Videos + Audio) */}
-        <aside className="flex w-72 shrink-0 flex-col border-r border-white/10 bg-[#0c0f16]">
+        <aside className="flex w-52 lg:w-56 shrink-0 flex-col border-r border-white/10 bg-[#0c0f16]">
           <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
             <span className="text-xs font-semibold text-white">Media Bin ({mediaBin.length})</span>
             <button
@@ -743,7 +781,7 @@ export function VideoEditorWorkspace() {
                 <div className="mt-3 flex flex-col gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setAppMode("live3d")}
+                    onClick={() => (onBackToStage ? onBackToStage() : setAppMode("live3d"))}
                     className="flex items-center justify-center gap-1.5 rounded-md bg-amber-500 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400"
                   >
                     <Clapperboard className="h-3.5 w-3.5" /> Record in Live 3D
@@ -791,7 +829,7 @@ export function VideoEditorWorkspace() {
           </div>
 
           {/* Quick Audio / Voiceover Tools */}
-          <div className="space-y-1.5 border-t border-white/10 p-3">
+          <div className="space-y-1.5 border-t border-white/10 p-2.5">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Music & Voiceover
             </div>
@@ -799,21 +837,21 @@ export function VideoEditorWorkspace() {
               <button
                 type="button"
                 onClick={() => fileAudioInputRef.current?.click()}
-                className="flex items-center justify-center gap-1 rounded-md border border-white/15 bg-white/[0.04] py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
+                className="flex whitespace-nowrap items-center justify-center gap-1 rounded-md border border-white/15 bg-white/[0.04] px-1.5 py-1.5 text-[10.5px] font-semibold text-slate-200 hover:bg-white/10"
               >
-                <Music className="h-3.5 w-3.5 text-cyan-400" /> Add Music
+                <Music className="h-3 w-3 shrink-0 text-cyan-400" /> Music
               </button>
               <button
                 type="button"
                 onClick={toggleVoiceover}
                 className={cn(
-                  "flex items-center justify-center gap-1 rounded-md border py-1.5 text-[11px] font-semibold transition",
+                  "flex whitespace-nowrap items-center justify-center gap-1 rounded-md border px-1.5 py-1.5 text-[10.5px] font-semibold transition",
                   recordingVo
                     ? "border-red-400 bg-red-600 text-white"
                     : "border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/10",
                 )}
               >
-                {recordingVo ? <Square className="h-3 w-3 fill-white" /> : <Mic className="h-3.5 w-3.5 text-rose-400" />}
+                {recordingVo ? <Square className="h-3 w-3 shrink-0 fill-white" /> : <Mic className="h-3 w-3 shrink-0 text-rose-400" />}
                 {recordingVo ? "Stop VO" : "Record VO"}
               </button>
             </div>
@@ -821,20 +859,21 @@ export function VideoEditorWorkspace() {
         </aside>
 
         {/* Center: Live Program Monitor */}
-        <main className="flex min-w-0 flex-1 flex-col items-center justify-center bg-[#05070b] p-4">
-          <div className="flex min-h-0 flex-1 items-center justify-center w-full">
+        <main className="flex min-w-0 flex-1 flex-col items-center justify-center bg-[#05070b] p-2">
+          <div ref={monitorWrapRef} className="flex min-h-0 flex-1 items-center justify-center w-full">
             <canvas
               ref={canvasRef}
-              className="max-h-full max-w-full rounded-xl border border-white/10 bg-black shadow-2xl"
-              style={{
-                aspectRatio:
-                  aspect === "9:16" ? "9 / 16" : aspect === "16:9" ? "16 / 9" : "1 / 1",
-              }}
+              className="rounded-xl border border-white/10 bg-black shadow-2xl block"
+              style={
+                monitorBox
+                  ? { width: `${monitorBox.w}px`, height: `${monitorBox.h}px` }
+                  : { width: "100%", maxHeight: "100%", aspectRatio: aspect === "9:16" ? "9 / 16" : aspect === "16:9" ? "16 / 9" : "1 / 1" }
+              }
             />
           </div>
 
           {/* Transport Controls */}
-          <div className="mt-3 flex items-center gap-3 rounded-xl border border-white/10 bg-[#0e111a] px-4 py-2">
+          <div className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-2 rounded-lg border border-white/10 bg-[#0e111a] px-2.5 py-1">
             <button
               type="button"
               onClick={() => {
@@ -854,19 +893,19 @@ export function VideoEditorWorkspace() {
                 setPlaying((p) => !p);
               }}
               disabled={totalDuration <= 0 || exporting}
-              className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
+              className="flex whitespace-nowrap items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
             >
               {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               {playing ? "Pause" : "Play"}
             </button>
-            <span className="font-mono text-xs text-slate-300">
+            <span className="whitespace-nowrap font-mono text-xs text-slate-300">
               {fmtTime(playhead)} <span className="text-slate-500">/ {fmtTime(totalDuration)}</span>
             </span>
             <span className="h-4 w-px bg-white/10" />
             <button
               type="button"
               onClick={splitAtPlayhead}
-              className="flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
+              className="flex whitespace-nowrap items-center gap-1 rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
               title="Split the clip at the current playhead"
             >
               <Scissors className="h-3.5 w-3.5 text-amber-400" /> Split
@@ -874,7 +913,7 @@ export function VideoEditorWorkspace() {
             <button
               type="button"
               onClick={addCaptionAtPlayhead}
-              className="flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
+              className="flex whitespace-nowrap items-center gap-1 rounded-md border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-white/10"
               title="Add a bold YouTube Shorts caption at playhead"
             >
               <Type className="h-3.5 w-3.5 text-amber-400" /> + Caption
@@ -883,9 +922,9 @@ export function VideoEditorWorkspace() {
         </main>
 
         {/* Right: Clip or Caption Inspector */}
-        <aside className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-white/10 bg-[#0c0f16] p-3.5 text-xs">
+        <aside className="flex w-56 lg:w-64 shrink-0 flex-col overflow-y-auto border-l border-white/10 bg-[#0c0f16] p-2.5 text-xs">
           {selectedClip ? (
-            <div className="space-y-4">
+            <div className="space-y-2">
               <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
                 <span className="font-semibold text-white">Clip Properties</span>
                 <button
@@ -1001,8 +1040,8 @@ export function VideoEditorWorkspace() {
               </div>
             </div>
           ) : selectedCaption ? (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
                 <span className="font-semibold text-white">Caption Properties</span>
                 <button
                   type="button"
@@ -1017,18 +1056,18 @@ export function VideoEditorWorkspace() {
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-[11px] text-slate-400">Text (Press Enter for 2 lines)</span>
+                <span className="mb-0.5 block text-[10px] text-slate-400">Text (Enter for 2 lines)</span>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={selectedCaption.text}
                   onChange={(e) => updateCaption(selectedCaption.id, { text: e.target.value })}
-                  className="w-full rounded-md border border-white/15 bg-black/40 px-2.5 py-1.5 text-xs text-white outline-none focus:border-amber-400"
+                  className="w-full rounded-md border border-white/15 bg-black/40 px-2 py-1 text-xs text-white outline-none focus:border-amber-400"
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-slate-400">Start (s)</span>
+                  <span className="mb-0.5 block text-[10px] text-slate-400">Start (s)</span>
                   <input
                     type="number"
                     min={0}
@@ -1039,7 +1078,7 @@ export function VideoEditorWorkspace() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-slate-400">Duration (s)</span>
+                  <span className="mb-0.5 block text-[10px] text-slate-400">Duration (s)</span>
                   <input
                     type="number"
                     min={0.3}
@@ -1052,7 +1091,7 @@ export function VideoEditorWorkspace() {
               </div>
 
               <div>
-                <span className="mb-1.5 block text-[11px] text-slate-400">Position</span>
+                <span className="mb-1 block text-[10px] text-slate-400">Position</span>
                 <div className="grid grid-cols-3 gap-1">
                   {(["top", "center", "bottom"] as const).map((pos) => (
                     <button
@@ -1060,7 +1099,7 @@ export function VideoEditorWorkspace() {
                       type="button"
                       onClick={() => updateCaption(selectedCaption.id, { position: pos })}
                       className={cn(
-                        "rounded py-1 text-[11px] font-semibold capitalize",
+                        "rounded py-1 text-[10px] font-semibold capitalize",
                         selectedCaption.position === pos ? "bg-amber-500 text-slate-950" : "bg-white/5 text-slate-300",
                       )}
                     >
@@ -1071,15 +1110,15 @@ export function VideoEditorWorkspace() {
               </div>
 
               <div>
-                <span className="mb-1.5 block text-[11px] text-slate-400">Text Color</span>
-                <div className="flex gap-2">
+                <span className="mb-1 block text-[10px] text-slate-400">Text Color</span>
+                <div className="flex gap-1.5">
                   {["#fde047", "#ffffff", "#38bdf8", "#fb7185", "#4ade80"].map((col) => (
                     <button
                       key={col}
                       type="button"
                       onClick={() => updateCaption(selectedCaption.id, { color: col })}
                       className={cn(
-                        "h-6 w-6 rounded-full border-2",
+                        "h-5 w-5 rounded-full border-2",
                         selectedCaption.color === col ? "scale-110 border-amber-400" : "border-white/20",
                       )}
                       style={{ backgroundColor: col }}
@@ -1099,10 +1138,10 @@ export function VideoEditorWorkspace() {
       </div>
 
       {/* Bottom Multi-Track Timeline */}
-      <div className="h-52 shrink-0 border-t border-white/10 bg-[#0b0e15] px-4 py-2.5 flex flex-col gap-2">
+      <div className="h-32 shrink-0 border-t border-white/10 bg-[#0b0e15] px-3 py-1.5 flex flex-col gap-1">
         {/* Scrubbable Time Ruler */}
         <div className="flex items-center gap-3">
-          <span className="w-20 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          <span className="w-16 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Timeline
           </span>
           <input
@@ -1121,8 +1160,8 @@ export function VideoEditorWorkspace() {
 
         {/* Track 1: Video Clips */}
         <div className="flex items-center gap-3">
-          <span className="w-20 shrink-0 text-[11px] font-semibold text-slate-300">Video</span>
-          <div className="relative flex h-12 flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-1">
+          <span className="w-16 shrink-0 text-[11px] font-semibold text-slate-300">Video</span>
+          <div className="relative flex h-8 flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-black/40 p-0.5">
             {clipSpans.length === 0 ? (
               <span className="px-3 text-[11px] text-slate-500">Click &ldquo;+ Add&rdquo; on any clip in the Media Bin to place it here</span>
             ) : (
@@ -1158,8 +1197,8 @@ export function VideoEditorWorkspace() {
 
         {/* Track 2: Captions */}
         <div className="flex items-center gap-3">
-          <span className="w-20 shrink-0 text-[11px] font-semibold text-slate-300">Captions</span>
-          <div className="relative flex h-9 flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-black/40 px-1.5">
+          <span className="w-16 shrink-0 text-[11px] font-semibold text-slate-300">Captions</span>
+          <div className="relative flex h-6 flex-1 items-center gap-1 overflow-x-auto rounded-lg border border-white/10 bg-black/40 px-1.5">
             {captions.length === 0 ? (
               <button
                 type="button"
@@ -1198,8 +1237,8 @@ export function VideoEditorWorkspace() {
 
         {/* Track 3: Music / Voiceover Audio */}
         <div className="flex items-center gap-3">
-          <span className="w-20 shrink-0 text-[11px] font-semibold text-slate-300">Audio</span>
-          <div className="flex h-9 flex-1 items-center justify-between rounded-lg border border-white/10 bg-black/40 px-3">
+          <span className="w-16 shrink-0 text-[11px] font-semibold text-slate-300">Audio</span>
+          <div className="flex h-6 flex-1 items-center justify-between rounded-lg border border-white/10 bg-black/40 px-3">
             {audioTrack ? (
               <>
                 <span className="flex items-center gap-2 truncate text-[11px] font-semibold text-emerald-200">
