@@ -591,6 +591,126 @@ export function createPaddyDemoScene(): SceneData {
   };
 }
 
+export function createAllCastStoryScene(): SceneData {
+  // Complete 26-second storyline featuring all cast presets, Indian dresses, rigged animals & SoilCutaway
+  const ravi = makeStageObject(1, 'Ravi', 1, -3.2, 1.4, 0.35);
+  ravi.moves = [
+    { t: 1.5, x: -1.6, z: 1.2 },
+    { t: 18, x: -1.2, z: 1.4 },
+  ];
+  ravi.acts = [
+    { t: 0, a: 'namaste', dur: 2.5 },
+    { t: 2.5, a: 'talk', dur: 4 },
+    { t: 10, a: 'point', dur: 3 },
+    { t: 19, a: 'dance', dur: 7 },
+  ];
+
+  // Priya in Bridal Silk Saree with Jhumkas, Necklace, Bangles, Maang tikka & Bindi
+  const priya = makeStageObject(2, 'Priya~1~0~#b91c1c~#f59e0b~0.1.2.3.5~1~1~1~#1e1310', 1, 1.4, 1.2, -0.4);
+  priya.moves = [{ t: 17, x: 0.9, z: 1.5 }];
+  priya.acts = [
+    { t: 0, a: 'wave', dur: 2.5 },
+    { t: 6, a: 'talk', dur: 3.5 },
+    { t: 14, a: 'laugh', dur: 3 },
+    { t: 19, a: 'dance', dur: 7 },
+  ];
+
+  const farmer = makeStageObject(3, 'Farmer', 1, -0.2, 0.2, 0.1);
+  farmer.acts = [
+    { t: 4.5, a: 'point', dur: 3.5 },
+    { t: 8, a: 'talk', dur: 4 },
+    { t: 19, a: 'dance', dur: 7 },
+  ];
+
+  const elder = makeStageObject(4, 'Elder', 1, 3.2, -0.2, -0.65);
+  elder.moves = [{ t: 13.5, x: 2.0, z: 0.6 }];
+  elder.acts = [
+    { t: 14, a: 'namaste', dur: 2 },
+    { t: 16, a: 'talk', dur: 3 },
+    { t: 19, a: 'laugh', dur: 7 },
+  ];
+
+  const chintu = makeStageObject(5, 'Chintu', 1, -4.6, 2.2, 0.55);
+  chintu.moves = [{ t: 8.5, x: -2.6, z: 2.1, run: true }];
+  chintu.acts = [
+    { t: 0, a: 'jump', dur: 3 },
+    { t: 10, a: 'clap|hop|bob|happy|1.4', dur: 3.5 },
+    { t: 19, a: 'dance', dur: 7 },
+  ];
+
+  const soldier = makeStageObject(6, 'Soldier', 1, 4.4, 1.5, -0.75);
+  soldier.acts = [
+    { t: 0, a: 'salute|stand|still|focus|1', dur: 3.5 },
+    { t: 11, a: 'talk', dur: 3 },
+    { t: 19, a: 'dance', dur: 7 },
+  ];
+
+  const robo = makeStageObject(7, 'Robo', 1, 2.2, -1.8, -0.3);
+  robo.moves = [{ t: 8, x: 0.6, z: -0.9 }];
+  robo.acts = [
+    { t: 9.5, a: 'point', dur: 2.5 },
+    { t: 12, a: 'talk', dur: 3 },
+    { t: 19, a: 'dance', dur: 7 },
+  ];
+
+  const fox = makeStageObject(8, 'Fox', 1, -2.5, 3.1, 0.8);
+  fox.moves = [
+    { t: 15, x: -2.5, z: 3.1 },
+    { t: 18.5, x: 2.2, z: 3.1, run: true },
+  ];
+
+  const horse = makeStageObject(9, 'Horse', 1, -5.2, -2.2, 0.9);
+  horse.moves = [{ t: 13, x: 4.5, z: -2.4, run: true }];
+
+  const parrot = makeStageObject(10, 'Parrot', 1, -3.5, -0.5, 0.7);
+  parrot.moves = [{ t: 2, x: 3.6, z: 0.8 }];
+
+  return {
+    set: 'Paddy',
+    len: 26,
+    noFace: false,
+    noFaceV2: true,
+    objs: [
+      ravi,
+      priya,
+      farmer,
+      elder,
+      chintu,
+      soldier,
+      robo,
+      fox,
+      horse,
+      parrot,
+      makeStageObject(11, 'SoilCutaway', 0, -0.2, 1.95, 0.1),
+      makeStageObject(12, 'Temple', 0, 5.5, -7.2, -0.3),
+      makeStageObject(13, 'House', 0, -5.8, -7.5, 0.25),
+      makeStageObject(14, 'Well', 0, -3.8, -3.6, 0),
+      makeStageObject(15, 'Tree', 0, 2.8, -4.5, 0),
+      makeStageObject(16, 'Auto', 0, -6.2, -2.8, 0.4),
+      makeStageObject(17, 'Diya', 0, 0.6, 2.4, 0),
+    ],
+    caps: [
+      { t: 0.5, who: 1, text: 'Namaste village! Harvest festival begins today!', dur: 3.2 },
+      { t: 4.5, who: 3, text: 'Look inside the paddy soil — roots & water are balanced!', dur: 3.6 },
+      { t: 8.5, who: 2, text: 'Even Robo came to inspect our green crops!', dur: 3.0 },
+      { t: 11.8, who: 7, text: 'Moisture optimal! Oxygen bubbles thriving underground!', dur: 3.0 },
+      { t: 15.2, who: 4, text: 'Nature, science, and tradition together bring prosperity!', dur: 3.6 },
+      { t: 19.5, who: 5, text: 'Hurray! Harvest dance time everyone!', dur: 4.5 },
+    ],
+    shots: [
+      { t: 0, s: 'Wide' },
+      { t: 2.2, s: 'Face', id: 1 },
+      { t: 4.5, s: 'Close', id: 3 },
+      { t: 7.5, s: 'Face', id: 2 },
+      { t: 9.8, s: 'Shoulder', id: 2 },
+      { t: 11.8, s: 'Close', id: 7 },
+      { t: 15.0, s: 'Face', id: 4 },
+      { t: 18.8, s: 'Orbit', id: 1 },
+      { t: 22.8, s: 'Wide' },
+    ],
+  };
+}
+
 export function createEmptyScene(set: SetId = 'Day'): SceneData {
   return {
     set,

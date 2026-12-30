@@ -2,6 +2,33 @@ export class StudioAudio {
   private ac: AudioContext | null = null;
   private dest: MediaStreamAudioDestinationNode | null = null;
   public muted = false;
+  public aiVoice = false;
+
+  public speakLine(text: string, speakerId: number): void {
+    if (this.muted || !this.aiVoice || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.rate = 1.04;
+      utter.pitch = speakerId === 0 ? 1.0 : speakerId % 3 === 0 ? 1.22 : speakerId % 2 === 0 ? 1.15 : 0.92;
+      utter.volume = 0.85;
+      window.speechSynthesis.speak(utter);
+    } catch {
+      // ignore SpeechSynthesis browser restrictions
+    }
+  }
+
+  public stopVoice(): void {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+  }
 
   public ensure(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -61,6 +88,7 @@ export class StudioAudio {
   }
 
   public dispose(): void {
+    this.stopVoice();
     try {
       this.ac?.close();
     } catch {

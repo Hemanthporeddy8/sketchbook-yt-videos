@@ -1396,14 +1396,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 placeholder="Item name (e.g. Windmill)"
                 className={`${inputCls} w-full`}
               />
-              <button
-                type="button"
-                onClick={() => handleSavePropToLibrary(false)}
-                className="w-full h-9 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-neutral-950 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                Save to Library
-              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSavePropToLibrary(false)}
+                  className="h-9 rounded-lg text-xs font-semibold bg-neutral-200 dark:bg-white/10 hover:bg-neutral-300 dark:hover:bg-white/18 text-neutral-900 dark:text-white flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  Save Library
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSavePropToLibrary(true)}
+                  className="h-9 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-neutral-950 flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Save & Add
+                </button>
+              </div>
             </div>
 
             {customPropNames.length > 0 && (

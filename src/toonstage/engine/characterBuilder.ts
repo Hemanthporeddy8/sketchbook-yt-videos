@@ -598,17 +598,17 @@ function addCustomDressAttachments(
     spineDress.scale.setScalar(su);
 
     if (/Saree|Half Saree|Mekhela|Lehenga|Ghagra|Salwar/i.test(cfg.outfitName)) {
-      // Diagonal silk Pallu / Voni / Dupatta scarf over left shoulder & chest
+      // Diagonal silk Pallu / Voni / Dupatta scarf hugging torso & left shoulder
       const dupattaMat = /Half Saree|Salwar|Lehenga/i.test(cfg.outfitName) ? secondaryMat : primaryMat;
-      const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.58, 0.25), dupattaMat);
-      pallu.position.set(0.03, 0.13, 0.018);
+      const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.52, 0.14), dupattaMat);
+      pallu.position.set(0.03, 0.14, 0.02);
       pallu.rotation.z = -0.58;
       pallu.castShadow = true;
       spineDress.add(pallu);
     } else if (cfg.outfitName === 'Angavastram & Pancha') {
       // Ceremonial silk Angavastram shoulder stole
-      const stole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.26), secondaryMat);
-      stole.position.set(0.12, 0.15, 0.01);
+      const stole = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.15), secondaryMat);
+      stole.position.set(0.11, 0.15, 0.015);
       stole.rotation.z = -0.14;
       stole.castShadow = true;
       spineDress.add(stole);

@@ -104,6 +104,7 @@ export class ToonStageEngine {
   private disposed = false;
   private envCache = new Map<SetId, THREE.Texture>();
   private pmremGenerator: THREE.PMREMGenerator | null = null;
+  private lastSpokenKey = '';
 
   private cb: EngineCallbacks;
 
@@ -202,12 +203,24 @@ export class ToonStageEngine {
     if (this.playing) {
       this.time += dt;
       const cap = captionAt(this.sceneData.caps, this.time);
-      if (cap && this.time - cap.t < Math.min(cap.dur ?? 2.6, cap.text.length * 0.065)) {
-        this.speechBeat += dt;
-        if (this.speechBeat > 0.1) {
-          this.speechBeat = 0;
-          this.audio.blip(cap.who);
+      const isRec = Boolean(this.recorder && this.recorder.state === 'recording');
+      if (cap) {
+        const capKey = `${cap.t.toFixed(2)}:${cap.who}:${cap.text}`;
+        if (capKey !== this.lastSpokenKey) {
+          this.lastSpokenKey = capKey;
+          if (!isRec) {
+            this.audio.speakLine(cap.text, cap.who);
+          }
         }
+        if (this.time - cap.t < Math.min(cap.dur ?? 2.6, cap.text.length * 0.065)) {
+          this.speechBeat += dt;
+          if (this.speechBeat > 0.1) {
+            this.speechBeat = 0;
+            this.audio.blip(cap.who);
+          }
+        }
+      } else {
+        this.lastSpokenKey = '';
       }
 
       if (this.recorder && this.recorder.state === 'recording') {
@@ -290,6 +303,8 @@ export class ToonStageEngine {
   public setTime(t: number): void {
     this.time = Math.max(0, Math.min(this.getDuration(), t));
     this.freeCam = null;
+    this.lastSpokenKey = '';
+    this.audio.stopVoice();
     this.dirty = true;
     this.cb.onTimeUpdate(this.time);
   }
@@ -301,7 +316,10 @@ export class ToonStageEngine {
         this.time = 0;
       }
       this.freeCam = null;
+    } else {
+      this.audio.stopVoice();
     }
+    this.lastSpokenKey = '';
     this.playing = playing;
     this.dirty = true;
     this.cb.onPlayStateChange(playing);
@@ -313,6 +331,12 @@ export class ToonStageEngine {
 
   public setMuted(muted: boolean): void {
     this.audio.muted = muted;
+    if (muted) this.audio.stopVoice();
+  }
+
+  public setAiVoice(enabled: boolean): void {
+    this.audio.aiVoice = enabled;
+    if (!enabled) this.audio.stopVoice();
   }
 
   private updateGridStyle(setId: string): void {

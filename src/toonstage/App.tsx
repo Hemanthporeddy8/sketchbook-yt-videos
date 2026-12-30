@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Copy,
+  Film,
   Grid3x3,
   MapPin,
   Maximize2,
+  Mic,
   Minimize2,
   Pause,
   Play,
@@ -25,11 +27,13 @@ import { Timeline } from './components/Timeline';
 import { TopBar } from './components/TopBar';
 import {
   BUILTIN_PROPS,
+  createAllCastStoryScene,
   createDemoScene,
   createEmptyScene,
   createPaddyDemoScene,
   getDisplayName,
   makeStageObject,
+  OUTFITS,
 } from './engine/constants';
 import { posAt } from './engine/animation';
 import { ToonStageEngine } from './engine/renderer';
@@ -81,6 +85,7 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [aiVoice, setAiVoice] = useState(false);
   const [gridOn, setGridOn] = useState(true);
   const [pinMode, setPinMode] = useState(false);
   const [zenMode, setZenMode] = useState(false);
@@ -154,16 +159,22 @@ export default function App() {
   }, []);
 
   const commitScene = useCallback(
-    (next: SceneData, pushUndo = true, rebuildMeshes = false) => {
+    (
+      next: SceneData,
+      pushUndo = true,
+      rebuildMeshes = false,
+      overrideSelectedId?: number | null,
+    ) => {
       if (pushUndo) {
         undoStack.current.push(cloneScene(scene));
         if (undoStack.current.length > 40) undoStack.current.shift();
         redoStack.current = [];
         setHistoryVersion((v) => v + 1);
       }
+      const finalSel = overrideSelectedId !== undefined ? overrideSelectedId : selectedId;
       saveScene(next);
       setScene(next);
-      engineRef.current?.syncState(next, allProps, selectedId, rebuildMeshes);
+      engineRef.current?.syncState(next, allProps, finalSel, rebuildMeshes);
     },
     [scene, allProps, selectedId],
   );
@@ -268,16 +279,39 @@ export default function App() {
     engineRef.current?.setAspect(next);
   };
 
+  const findFreeStageSpot = (objs: SceneData['objs']): [number, number] => {
+    const slots: [number, number][] = [
+      [0, 0.8],
+      [-2.1, 0.6],
+      [2.1, 0.6],
+      [-4.1, -0.2],
+      [4.1, -0.2],
+      [-1.1, -1.1],
+      [1.1, -1.1],
+      [-3.1, -1.3],
+      [3.1, -1.3],
+      [-5.2, -1.6],
+      [5.2, -1.6],
+      [0, -2.2],
+    ];
+    for (const [cx, cz] of slots) {
+      if (objs.every((o) => Math.hypot(o.x - cx, o.z - cz) >= 1.25)) {
+        return [cx, cz];
+      }
+    }
+    const extraX = Math.round(((objs.length % 2 === 0 ? 1 : -1) * (2.5 + (objs.length % 4))) * 10) / 10;
+    const extraZ = Math.round((-2.4 + (objs.length % 3) * 0.9) * 10) / 10;
+    return [extraX, extraZ];
+  };
+
   const handleAddObject = (typeName: string, isChar: 0 | 1) => {
     const id = Date.now() + Math.floor(Math.random() * 999);
-    const x = Math.round((Math.random() * 3.4 - 1.7) * 10) / 10;
-    const z = Math.round((Math.random() * 2.4 - 0.8) * 10) / 10;
-    const obj = makeStageObject(id, typeName, isChar, x, z);
     const next = cloneScene(scene);
+    const [x, z] = findFreeStageSpot(next.objs);
+    const obj = makeStageObject(id, typeName, isChar, x, z);
     next.objs.push(obj);
     setSelectedId(id);
-    commitScene(next, true, true);
-    engineRef.current?.syncState(next, allProps, id, true);
+    commitScene(next, true, true, id);
     showToast(`Added ${getDisplayName(typeName)}.`);
   };
 
@@ -289,27 +323,41 @@ export default function App() {
         .toString(16)
         .padStart(6, '0');
     for (let i = 0; i < 5; i++) {
-      const x = Math.floor(Math.random() * 9) - 4;
-      const z = -Math.floor(Math.random() * 6);
-      const code = ['NPC', Math.floor(Math.random() * 4), Math.floor(Math.random() * 12), randHex(), randHex(), String(Math.floor(Math.random() * 6)), 1].join('~');
+      const [x, z] = findFreeStageSpot(next.objs);
+      const bodyIdx = i % 2;
+      const outfitIdx = Math.floor(Math.random() * OUTFITS.length);
+      const patIdx = Math.floor(Math.random() * 7);
+      const code = [
+        'Villager',
+        Math.floor(Math.random() * 4),
+        outfitIdx,
+        randHex(),
+        randHex(),
+        String(Math.floor(Math.random() * 7)),
+        1,
+        bodyIdx,
+        patIdx,
+        '#1c1512',
+      ].join('~');
       const npc = makeStageObject(Date.now() + i * 17, code, 1, x, z);
       for (let t = Math.floor(Math.random() * 3); t < 20; t += 6) {
-        npc.moves.push({ t, x: Math.floor(Math.random() * 9) - 4, z: -Math.floor(Math.random() * 6) });
+        npc.moves.push({ t, x: Math.floor(Math.random() * 9) - 4, z: -Math.floor(Math.random() * 5) });
       }
       next.objs.push(npc);
     }
     commitScene(next, true, true);
-    showToast('Added 5 wandering NPCs.');
+    showToast('Added 5 Indian village NPCs.');
   };
 
   const handleDeleteObject = (id: number) => {
     const next = cloneScene(scene);
     next.objs = next.objs.filter((o) => o.id !== id);
+    next.caps = next.caps.map((c) => (c.who === id ? { ...c, who: 0 } : c));
+    next.shots = next.shots.map((s) => (s.id === id ? { ...s, id: undefined } : s));
     const nextSel = selectedId === id ? (next.objs[0]?.id ?? null) : selectedId;
     setSelectedId(nextSel);
     setSelectedBlock(null);
-    commitScene(next, true, true);
-    engineRef.current?.syncState(next, allProps, nextSel, true);
+    commitScene(next, true, true, nextSel);
   };
 
   const handleDuplicateSelected = () => {
@@ -317,12 +365,12 @@ export default function App() {
     const next = cloneScene(scene);
     const copy = JSON.parse(JSON.stringify(selectedObj)) as typeof selectedObj;
     copy.id = Date.now() + Math.floor(Math.random() * 999);
-    copy.x += 0.9;
-    copy.z += 0.6;
+    const [fx, fz] = findFreeStageSpot(next.objs);
+    copy.x = fx;
+    copy.z = fz;
     next.objs.push(copy);
     setSelectedId(copy.id);
-    commitScene(next, true, true);
-    engineRef.current?.syncState(next, allProps, copy.id, true);
+    commitScene(next, true, true, copy.id);
     showToast(`Duplicated ${getDisplayName(selectedObj.type)}.`);
   };
 
@@ -758,8 +806,7 @@ export default function App() {
           setSelectedId(null);
           setSelectedBlock(null);
           handleSeek(0);
-          commitScene(empty, true, true);
-          engineRef.current?.syncState(empty, allProps, null, true);
+          commitScene(empty, true, true, null);
           showToast('Started blank stage.');
         }}
         onReloadDemo={() => {
@@ -767,8 +814,7 @@ export default function App() {
           setSelectedId(demo.objs[0]?.id ?? null);
           setSelectedBlock(null);
           handleSeek(0);
-          commitScene(demo, true, true);
-          engineRef.current?.syncState(demo, allProps, demo.objs[0]?.id ?? null, true);
+          commitScene(demo, true, true, demo.objs[0]?.id ?? null);
           showToast('Demo scene loaded.');
         }}
         onSnapshot={() => engineRef.current?.captureSnapshot()}
@@ -799,12 +845,27 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  const story = createAllCastStoryScene();
+                  setSelectedId(story.objs[0]?.id ?? null);
+                  setSelectedBlock(null);
+                  handleSeek(0);
+                  commitScene(story, true, true, story.objs[0]?.id ?? null);
+                  showToast('Loaded All-Cast Harvest Storyline (10 characters & animals)!');
+                }}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-semibold bg-indigo-500/15 border border-indigo-500/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/25 transition-colors cursor-pointer"
+                title="Load full 26s storyline movie with all characters, Indian dresses, animals & Soil Cutaway"
+              >
+                <Film className="w-3 h-3" />
+                <span>Full Story</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   const paddy = createPaddyDemoScene();
                   setSelectedId(paddy.objs[0]?.id ?? null);
                   setSelectedBlock(null);
                   handleSeek(0);
-                  commitScene(paddy, true, true);
-                  engineRef.current?.syncState(paddy, allProps, paddy.objs[0]?.id ?? null, true);
+                  commitScene(paddy, true, true, paddy.objs[0]?.id ?? null);
                   showToast('Paddy Field movie demo loaded!');
                 }}
                 className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors cursor-pointer"
@@ -973,10 +1034,28 @@ export default function App() {
                 engineRef.current?.setMuted(next);
               }}
               className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10 cursor-pointer"
-              title={muted ? 'Unmute speech blips' : 'Mute speech blips'}
+              title={muted ? 'Unmute audio' : 'Mute audio'}
               aria-label="Toggle mute"
             >
               {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !aiVoice;
+                setAiVoice(next);
+                engineRef.current?.setAiVoice(next);
+                showToast(next ? 'AI Voice dialogue enabled.' : 'AI Voice dialogue off.');
+              }}
+              className={`h-7 px-2 inline-flex items-center gap-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                aiVoice
+                  ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
+                  : 'text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/10'
+              }`}
+              title="Speak dialogue captions using Web Speech Voice during playback"
+            >
+              <Mic className="w-3 h-3" />
+              <span className="hidden sm:inline">Voice</span>
             </button>
           </div>
         </main>
