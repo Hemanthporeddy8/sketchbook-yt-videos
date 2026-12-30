@@ -776,9 +776,9 @@ export default function App() {
       />
 
       {/* Main Split Workspace */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
         {/* Stage Viewport Center */}
-        <main className="flex-1 min-w-0 min-h-0 relative flex flex-col items-center justify-center p-1.5 sm:p-2 bg-[#e8eaef] dark:bg-[#0e0f13]">
+        <main className="flex-1 min-w-0 min-h-[260px] md:min-h-0 relative flex flex-col items-center justify-center p-1.5 sm:p-2 bg-[#e8eaef] dark:bg-[#0e0f13]">
           {/* Slim top viewport overlay bar */}
           <div className="w-full flex items-center justify-between gap-2 mb-1 px-1 shrink-0">
             <div className="text-xs text-neutral-600 dark:text-neutral-400 truncate">
@@ -893,7 +893,7 @@ export default function App() {
           {/* 3D Canvas Container — fills maximum space cleanly with exact aspect ratio */}
           <div
             ref={stageWrapRef}
-            className="flex-1 min-h-0 w-full flex items-center justify-center relative overflow-hidden"
+            className="flex-1 min-h-[210px] md:min-h-0 w-full flex items-center justify-center relative overflow-hidden"
           >
             <canvas
               ref={canvasRef}

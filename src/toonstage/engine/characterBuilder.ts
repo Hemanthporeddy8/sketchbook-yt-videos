@@ -151,57 +151,86 @@ function getFabricTexture(patternIdx: number, c1: string, c2: string, accent: st
   ctx.fillRect(0, 0, 256, 256);
 
   if (patternIdx === 1) {
-    // Classic woven Plaid / Check (Village lungi & kurta)
-    ctx.globalAlpha = 0.48;
+    // Rich Kanjeevaram / Kasavu Zari Gold Border + Silk Body
+    const grad = ctx.createLinearGradient(0, 0, 256, 256);
+    grad.addColorStop(0, c1);
+    grad.addColorStop(0.75, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(0, 202, 256, 54);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(0, 210, 256, 6);
+    ctx.fillRect(0, 240, 256, 6);
+  } else if (patternIdx === 2) {
+    // Authentic South Indian Madras / Village Lungi Check
+    ctx.globalAlpha = 0.55;
     ctx.fillStyle = c2;
     for (let i = 0; i < 256; i += 32) {
       ctx.fillRect(i, 0, 12, 256);
       ctx.fillRect(0, i, 256, 12);
     }
-    ctx.globalAlpha = 0.35;
+    ctx.globalAlpha = 0.45;
     ctx.fillStyle = accent;
     for (let i = 16; i < 256; i += 32) {
       ctx.fillRect(i, 0, 4, 256);
       ctx.fillRect(0, i, 256, 4);
     }
-  } else if (patternIdx === 2) {
-    // Rich Gold Zari Border + Silk Motif
+  } else if (patternIdx === 3) {
+    // Pochampally Ikat diamond motif
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 4;
+    for (let y = 0; y < 256; y += 32) {
+      for (let x = 0; x < 256; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x + 16, y + 2);
+        ctx.lineTo(x + 30, y + 16);
+        ctx.lineTo(x + 16, y + 30);
+        ctx.lineTo(x + 2, y + 16);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.fillRect(x + 13, y + 13, 6, 6);
+      }
+    }
+  } else if (patternIdx === 4) {
+    // Rajasthani / Gujarati Bandhani Tie-Dye rings
+    for (let y = 16; y < 256; y += 32) {
+      for (let x = y % 64 === 16 ? 16 : 32; x < 256; x += 32) {
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = c2;
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (patternIdx === 5) {
+    // Banarasi Brocade gold floral dots & sheen
     const grad = ctx.createLinearGradient(0, 0, 256, 256);
     grad.addColorStop(0, c1);
-    grad.addColorStop(0.7, c1);
     grad.addColorStop(1, c2);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(0, 206, 256, 50);
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(0, 214, 256, 6);
-    ctx.fillRect(0, 238, 256, 6);
-  } else if (patternIdx === 3) {
-    // Crisp Tailored Stripes
+    ctx.fillStyle = '#fbbf24';
+    for (let y = 16; y < 256; y += 32) {
+      for (let x = y % 64 === 16 ? 16 : 32; x < 256; x += 32) {
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    // Handloom Khadi Stripes
     ctx.globalAlpha = 0.45;
     ctx.fillStyle = c2;
     for (let x = 0; x < 256; x += 24) {
       ctx.fillRect(x, 0, 8, 256);
     }
-  } else if (patternIdx === 4) {
-    // Festive Dots / Brocade
-    ctx.fillStyle = accent;
-    for (let y = 16; y < 256; y += 32) {
-      for (let x = (y % 64 === 16 ? 16 : 32); x < 256; x += 32) {
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  } else {
-    // Silk two-tone sheen gradient
-    const g = ctx.createLinearGradient(0, 0, 256, 256);
-    g.addColorStop(0, c1);
-    g.addColorStop(0.5, accent);
-    g.addColorStop(1, c2);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 256, 256);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -236,9 +265,10 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
     const parts = typeName.split('~');
     const skinIdx = Number(parts[1]) || 0;
     const outfitIdx = Number(parts[2]) || 0;
-    const outfitName = OUTFITS[outfitIdx] ?? 'Shirt';
+    const outfitName = OUTFITS[outfitIdx] ?? 'Casual Shirt';
     const c1 = parts[3] || '#3b82f6';
     const c2 = parts[4] || '#334155';
+    const sizeIdx = Number(parts[5]) || 2;
     const jwIndices = (parts[5] || '')
       .split('.')
       .filter(Boolean)
@@ -251,16 +281,17 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
     const patternIdx = Number(parts[8]) || 0;
     const hair = parts[9] || '#1c1512';
     const skin = SKIN_TONES[skinIdx] ?? '#c08256';
-    const isFemale = outfitName === 'Saree' || outfitName === 'Lehenga' || outfitName === 'Hanbok';
+    const isFemaleOutfit = /Saree|Lehenga|Anarkali|Salwar|Ghagra|Mekhela/i.test(outfitName);
 
     const baseKey = Number.isFinite(bodyIdx) && BODY_BASES[bodyIdx]
       ? BODY_BASES[bodyIdx]
-      : isFemale
+      : isFemaleOutfit
         ? 'Female'
         : outfitName === 'Suit'
           ? 'Hero'
           : 'Male';
 
+    void sizeIdx;
     return {
       skin,
       shirt: c1,
@@ -271,9 +302,9 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
       outfitName,
       patternIdx,
       jewelrySet,
-      longDress: isFemale,
-      turban: jewelrySet.has('Turban') || outfitName === 'Dhoti',
-      mustache: !isFemale && (outfitName === 'Kurta' || outfitName === 'Sherwani' || outfitName === 'Dhoti'),
+      longDress: isFemaleOutfit,
+      turban: jewelrySet.has('Turban') || /Dhoti|Lungi|Sherwani/i.test(outfitName),
+      mustache: !isFemaleOutfit && /Kurta|Dhoti|Lungi|Sherwani|Pancha/i.test(outfitName),
       glasses: jewelrySet.has('Glasses'),
       modelUrl: BODY_BASE_MODELS[baseKey] ?? PRESET_TO_MODEL.Ravi,
       tintCloth: true,
@@ -297,8 +328,8 @@ function resolveCharacterConfig(typeName: string): CharacterColorConfig {
     hair: preset.hair,
     accent: preset.accent,
     scale: preset.scale,
-    outfitName: typeName === 'Farmer' ? 'Kurta' : 'Shirt',
-    patternIdx: typeName === 'Farmer' ? 1 : 0,
+    outfitName: typeName === 'Farmer' ? 'Lungi & Shirt' : typeName === 'Elder' ? 'Angavastram & Pancha' : 'Casual Shirt',
+    patternIdx: typeName === 'Farmer' ? 2 : typeName === 'Elder' ? 1 : 0,
     jewelrySet,
     longDress: preset.longDress,
     turban: typeName === 'Farmer' || typeName === 'Elder',
@@ -504,53 +535,56 @@ function addCustomDressAttachments(
     const hipDress = new THREE.Group();
     hipDress.scale.setScalar(hu);
 
-    if (cfg.outfitName === 'Saree' || cfg.outfitName === 'Lehenga' || cfg.outfitName === 'Hanbok') {
-      // Flared knee-length traditional peplum drape + metallic kamarbandh waist belt (stays clean during walk/dance strides)
-      const isWide = cfg.outfitName === 'Lehenga' || cfg.outfitName === 'Hanbok';
+    if (/Saree|Half Saree|Lehenga|Anarkali|Ghagra|Mekhela/i.test(cfg.outfitName)) {
+      // Layered traditional Indian skirt/pleat drape (tapered above stride knee so walking remains crisp)
+      const isFlared = /Lehenga|Anarkali|Ghagra/i.test(cfg.outfitName);
       const skirt = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.17, isWide ? 0.34 : 0.25, 0.48, 24, 1, true),
+        new THREE.CylinderGeometry(0.175, isFlared ? 0.36 : 0.255, 0.52, 24, 1, true),
         primaryMat,
       );
-      skirt.position.set(0, -0.22, 0.01);
+      skirt.position.set(0, -0.24, 0.01);
       skirt.castShadow = true;
       skirt.receiveShadow = true;
       hipDress.add(skirt);
 
-      const belt = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.02, 10, 24), goldMat);
+      // Gold Zari / Kasavu border band at hem & kamarbandh waist belt
+      const hemBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(isFlared ? 0.335 : 0.245, isFlared ? 0.362 : 0.258, 0.065, 24, 1, true),
+        goldMat,
+      );
+      hemBand.position.set(0, -0.47, 0.01);
+      hipDress.add(hemBand);
+
+      const belt = new THREE.Mesh(new THREE.TorusGeometry(0.178, 0.019, 10, 24), goldMat);
       belt.rotation.x = Math.PI / 2;
       belt.position.set(0, 0.02, 0);
       hipDress.add(belt);
-    } else if (cfg.outfitName === 'Kurta' || cfg.outfitName === 'Sherwani' || cfg.outfitName === 'Thobe' || cfg.outfitName === 'Agbada') {
-      // Open-front/split-hem kurta/sherwani skirt tail around hips
-      const coatLen = cfg.outfitName === 'Thobe' ? 0.46 : 0.36;
+    } else if (/Salwar|Kurta|Sherwani|Nehru Jacket/i.test(cfg.outfitName)) {
+      // Tailored Kurta / Kameez / Sherwani open-slit knee coat
+      const coatLen = cfg.outfitName === 'Sherwani' ? 0.44 : cfg.outfitName === 'Nehru Jacket' ? 0.22 : 0.36;
       const tunic = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.24, coatLen, 20, 1, true),
+        new THREE.CylinderGeometry(0.182, 0.235, coatLen, 20, 1, true),
         primaryMat,
       );
       tunic.position.set(0, -coatLen * 0.46, 0.005);
       tunic.castShadow = true;
       hipDress.add(tunic);
 
-      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 10, 24), secondaryMat);
+      const sash = new THREE.Mesh(new THREE.TorusGeometry(0.182, 0.018, 10, 24), secondaryMat);
       sash.rotation.x = Math.PI / 2;
       sash.position.set(0, 0.02, 0);
       hipDress.add(sash);
-    } else if (cfg.outfitName === 'Kimono') {
-      const obi = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.15, 22), secondaryMat);
-      obi.position.set(0, 0.03, 0);
-      hipDress.add(obi);
-      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.25, 0.42, 22, 1, true), primaryMat);
-      wrap.position.set(0, -0.2, 0);
+    } else if (/Dhoti|Lungi|Pancha/i.test(cfg.outfitName)) {
+      // Traditional Indian pleated Dhoti / Pancha / Village Lungi wrap with Kasavu border
+      const mat = cfg.outfitName === 'Lungi & Shirt' ? secondaryMat : primaryMat;
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.178, 0.225, 0.46, 22, 1, true), mat);
+      wrap.position.set(0, -0.22, 0);
       wrap.castShadow = true;
       hipDress.add(wrap);
-    } else if (cfg.outfitName === 'Kilt' || cfg.outfitName === 'Dhoti') {
-      const wrap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.175, 0.23, 0.4, 22, 1, true),
-        cfg.outfitName === 'Dhoti' ? primaryMat : secondaryMat,
-      );
-      wrap.position.set(0, -0.18, 0);
-      wrap.castShadow = true;
-      hipDress.add(wrap);
+
+      const kasavu = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.226, 0.045, 22, 1, true), goldMat);
+      kasavu.position.set(0, -0.43, 0);
+      hipDress.add(kasavu);
     }
 
     if (hipDress.children.length > 0) {
@@ -563,24 +597,31 @@ function addCustomDressAttachments(
     const spineDress = new THREE.Group();
     spineDress.scale.setScalar(su);
 
-    if (cfg.outfitName === 'Saree') {
-      // Diagonal draped Pallu sash across chest & left shoulder
-      const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.24), primaryMat);
-      pallu.position.set(0.03, 0.14, 0.02);
+    if (/Saree|Half Saree|Mekhela|Lehenga|Ghagra|Salwar/i.test(cfg.outfitName)) {
+      // Diagonal silk Pallu / Voni / Dupatta scarf over left shoulder & chest
+      const dupattaMat = /Half Saree|Salwar|Lehenga/i.test(cfg.outfitName) ? secondaryMat : primaryMat;
+      const pallu = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.58, 0.25), dupattaMat);
+      pallu.position.set(0.03, 0.13, 0.018);
       pallu.rotation.z = -0.58;
       pallu.castShadow = true;
       spineDress.add(pallu);
-    } else if (cfg.outfitName === 'Sherwani' || cfg.outfitName === 'Suit') {
-      // Tailored coat collar + front gold/silk tie or pocket square
-      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.24, 0.025), goldMat);
-      tie.position.set(0, 0.1, 0.125);
-      spineDress.add(tie);
-    } else if (cfg.outfitName === 'Agbada') {
-      // Flowing ceremonial cape over shoulders
-      const cape = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.04), primaryMat);
-      cape.position.set(0, 0.05, -0.14);
-      cape.castShadow = true;
-      spineDress.add(cape);
+    } else if (cfg.outfitName === 'Angavastram & Pancha') {
+      // Ceremonial silk Angavastram shoulder stole
+      const stole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.26), secondaryMat);
+      stole.position.set(0.12, 0.15, 0.01);
+      stole.rotation.z = -0.14;
+      stole.castShadow = true;
+      spineDress.add(stole);
+    } else if (cfg.outfitName === 'Sherwani' || cfg.outfitName === 'Nehru Jacket' || cfg.outfitName === 'Suit') {
+      // Front gold ethnic buttons / ceremonial placket & pocket square
+      for (let i = 0; i < 4; i++) {
+        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), goldMat);
+        btn.position.set(0, 0.2 - i * 0.075, 0.132);
+        spineDress.add(btn);
+      }
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.04, 0.015), goldMat);
+      pocket.position.set(0.085, 0.14, 0.125);
+      spineDress.add(pocket);
     }
 
     if (cfg.jewelrySet.has('Necklace')) {
@@ -731,6 +772,28 @@ function makeSlot(bone?: THREE.Object3D): GlbBoneSlot | undefined {
   };
 }
 
+function addLoadingPlaceholder(wrapperGroup: THREE.Group, colorHex: string, scale = 1): void {
+  const placeholder = new THREE.Group();
+  placeholder.name = '__loadingPlaceholder';
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    roughness: 0.65,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.72, 6, 12), mat);
+  body.position.y = 1.05;
+  body.userData.isHelper = true;
+  placeholder.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), mat);
+  head.position.y = 1.78;
+  head.userData.isHelper = true;
+  placeholder.add(head);
+  placeholder.scale.setScalar(scale);
+  wrapperGroup.add(placeholder);
+}
+
 function mountAnimalGlb(
   wrapperGroup: THREE.Group,
   gltf: GLTF,
@@ -740,6 +803,8 @@ function mountAnimalGlb(
   const preset = ANIMAL_PRESETS[typeName] ?? ANIMAL_PRESETS.Fox;
   const old = wrapperGroup.getObjectByName('__glbModelRoot');
   if (old) wrapperGroup.remove(old);
+  const ph = wrapperGroup.getObjectByName('__loadingPlaceholder');
+  if (ph) wrapperGroup.remove(ph);
 
   const cloned = SkeletonUtils.clone(gltf.scene);
   cloned.traverse((obj) => {
@@ -836,6 +901,8 @@ function mountGlbRig(
 ): void {
   const oldGlb = wrapperGroup.getObjectByName('__glbModelRoot');
   if (oldGlb) wrapperGroup.remove(oldGlb);
+  const ph = wrapperGroup.getObjectByName('__loadingPlaceholder');
+  if (ph) wrapperGroup.remove(ph);
 
   const cloned = SkeletonUtils.clone(gltfScene);
   applyMaterialLook(cloned, cfg);
@@ -994,6 +1061,8 @@ export function buildCharacterGroup(
     shadow.userData.isHelper = true;
     group.add(shadow);
 
+    addLoadingPlaceholder(group, animalPreset.color, animalPreset.height / 2);
+
     void loadGlb(`${DEFAULT_MODEL_BASE}${animalPreset.model}`)
       .then((gltf) => {
         if (group.userData.disposed) return;
@@ -1021,6 +1090,8 @@ export function buildCharacterGroup(
   shadow.position.y = 0.012;
   shadow.userData.isHelper = true;
   group.add(shadow);
+
+  addLoadingPlaceholder(group, cfg.shirt, cfg.scale);
 
   void loadGlb(cfg.modelUrl)
     .then((gltf) => {

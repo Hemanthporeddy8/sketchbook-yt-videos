@@ -30,6 +30,7 @@ import {
   FACE_KEYS,
   getDisplayName,
   HEAD_KEYS,
+  INDIAN_DRESS_PRESETS,
   JEWELRY,
   LEG_KEYS,
   MOTION_MODES,
@@ -181,9 +182,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const [propSearch, setPropSearch] = useState('');
   const [charName, setCharName] = useState('');
   const [skinIdx, setSkinIdx] = useState(1);
-  const [outfitIdx, setOutfitIdx] = useState(2);
-  const [bodyIdx, setBodyIdx] = useState(0);
-  const [patternIdx, setPatternIdx] = useState(2);
+  const [outfitIdx, setOutfitIdx] = useState(0);
+  const [bodyIdx, setBodyIdx] = useState(1);
+  const [patternIdx, setPatternIdx] = useState(1);
   const [c1, setC1] = useState('#dc2626');
   const [c2, setC2] = useState('#f59e0b');
   const [hairColor, setHairColor] = useState('#1c1512');
@@ -331,7 +332,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   };
 
   return (
-    <aside className="w-full lg:w-[320px] shrink-0 border-t lg:border-t-0 lg:border-l border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#171920] flex flex-col min-h-0 max-h-[38vh] lg:max-h-none">
+    <aside className="w-full md:w-[300px] lg:w-[320px] shrink-0 border-t md:border-t-0 md:border-l border-neutral-200 dark:border-white/[0.08] bg-white dark:bg-[#171920] flex flex-col min-h-0 max-h-[38vh] md:max-h-none">
       {/* Tab Bar */}
       <div className="p-2 border-b border-neutral-200 dark:border-white/[0.08] shrink-0">
         <div className="grid grid-cols-6 gap-1 p-1 rounded-lg bg-neutral-100 dark:bg-white/[0.05]">
@@ -489,7 +490,27 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </section>
 
             <section className="space-y-2.5 pt-3.5 border-t border-neutral-200 dark:border-white/[0.07]">
-              <h3 className={labelCls}>Custom Character & Dress Designer</h3>
+              <h3 className={labelCls}>Indian Traditional & Custom Dress</h3>
+              <div className="flex flex-wrap gap-1">
+                {INDIAN_DRESS_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setOutfitIdx(p.outfitIdx);
+                      setBodyIdx(p.bodyIdx);
+                      setPatternIdx(p.patternIdx);
+                      setC1(p.c1);
+                      setC2(p.c2);
+                      setJwSelected(p.jw);
+                    }}
+                    className="h-6 px-2 rounded-md text-[10px] font-medium bg-amber-500/12 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors cursor-pointer"
+                    title={`Load ${p.label} dress style`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={charName}

@@ -397,17 +397,20 @@ export const QUICK_ACTIONS = [
 ] as const;
 
 export const OUTFITS = [
-  'Shirt',
-  'Kurta',
   'Saree',
-  'Lehenga',
+  'Half Saree',
+  'Lehenga Choli',
+  'Anarkali Suit',
+  'Salwar Kameez',
+  'Ghagra Choli',
+  'Mekhela Chador',
+  'Kurta Pajama',
+  'Dhoti Kurta',
+  'Lungi & Shirt',
   'Sherwani',
-  'Dhoti',
-  'Kimono',
-  'Hanbok',
-  'Thobe',
-  'Agbada',
-  'Kilt',
+  'Nehru Jacket',
+  'Angavastram & Pancha',
+  'Casual Shirt',
   'Suit',
 ] as const;
 
@@ -428,7 +431,41 @@ export const SKIN_LABELS = ['Fair', 'Wheat', 'Brown', 'Deep'] as const;
 export const SIZE_LABELS = ['Child', 'Adult', 'Tall'] as const;
 export const SIZE_SCALES = [0.72, 1, 1.15] as const;
 export const BODY_BASES = ['Male', 'Female', 'Hero', 'Cyber'] as const;
-export const DRESS_PATTERNS = ['Solid', 'Plaid Check', 'Zari Border', 'Stripes', 'Festive Dots', 'Silk Gradient'] as const;
+export const DRESS_PATTERNS = [
+  'Solid Silk',
+  'Zari Gold Border',
+  'Madras Lungi Check',
+  'Pochampally Ikat',
+  'Bandhani Tie-Dye',
+  'Banarasi Brocade',
+  'Khadi Stripes',
+] as const;
+
+export interface IndianDressQuickStyle {
+  label: string;
+  outfitIdx: number;
+  bodyIdx: number;
+  patternIdx: number;
+  c1: string;
+  c2: string;
+  jw: number[];
+}
+
+export const INDIAN_DRESS_PRESETS: IndianDressQuickStyle[] = [
+  { label: 'Bridal Saree', outfitIdx: 0, bodyIdx: 1, patternIdx: 1, c1: '#b91c1c', c2: '#f59e0b', jw: [0, 1, 2, 3, 5] },
+  { label: 'Half Saree', outfitIdx: 1, bodyIdx: 1, patternIdx: 1, c1: '#15803d', c2: '#db2777', jw: [0, 1, 2, 5] },
+  { label: 'Lehenga', outfitIdx: 2, bodyIdx: 1, patternIdx: 5, c1: '#be185d', c2: '#fbbf24', jw: [0, 1, 2, 3, 5] },
+  { label: 'Anarkali', outfitIdx: 3, bodyIdx: 1, patternIdx: 5, c1: '#4338ca', c2: '#f59e0b', jw: [0, 1, 5] },
+  { label: 'Salwar', outfitIdx: 4, bodyIdx: 1, patternIdx: 4, c1: '#0f766e', c2: '#fbbf24', jw: [0, 5] },
+  { label: 'Ghagra', outfitIdx: 5, bodyIdx: 1, patternIdx: 4, c1: '#ea580c', c2: '#facc15', jw: [0, 1, 2, 4, 5] },
+  { label: 'Mekhela', outfitIdx: 6, bodyIdx: 1, patternIdx: 1, c1: '#fef3c7', c2: '#dc2626', jw: [1, 2, 5] },
+  { label: 'Kurta Pajama', outfitIdx: 7, bodyIdx: 0, patternIdx: 6, c1: '#f59e0b', c2: '#f8fafc', jw: [] },
+  { label: 'Dhoti Kurta', outfitIdx: 8, bodyIdx: 0, patternIdx: 1, c1: '#f8fafc', c2: '#d97706', jw: [6] },
+  { label: 'Village Lungi', outfitIdx: 9, bodyIdx: 0, patternIdx: 2, c1: '#e2e8f0', c2: '#0f766e', jw: [6] },
+  { label: 'Sherwani', outfitIdx: 10, bodyIdx: 0, patternIdx: 5, c1: '#fffbeb', c2: '#b91c1c', jw: [6, 1] },
+  { label: 'Nehru Jacket', outfitIdx: 11, bodyIdx: 0, patternIdx: 3, c1: '#1e3a8a', c2: '#f8fafc', jw: [] },
+  { label: 'Angavastram', outfitIdx: 12, bodyIdx: 0, patternIdx: 1, c1: '#fef3c7', c2: '#b45309', jw: [] },
+];
 export const PROP_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
 export const PROP_FORMS = ['Normal', 'Tall', 'Wide'] as const;
 export const MOTION_MODES = ['Still', 'Spin', 'Slide', 'Pump', 'Swing'] as const;

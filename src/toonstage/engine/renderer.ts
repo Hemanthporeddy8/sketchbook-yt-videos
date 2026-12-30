@@ -522,6 +522,11 @@ export class ToonStageEngine {
       if (o.char) {
         group = buildCharacterGroup(o.type, this.contactShadowTex, () => {
           this.dirty = true;
+          if (!this.disposed && !this.playing) {
+            requestAnimationFrame(() => {
+              if (!this.disposed) this.renderFrame();
+            });
+          }
         });
       } else if (o.type === 'SoilCutaway' || o.type.startsWith('SoilCutaway~')) {
         group = buildSoilCutawayGroup(this.contactShadowTex);
