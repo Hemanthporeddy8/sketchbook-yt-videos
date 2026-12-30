@@ -686,12 +686,24 @@ export function Style2DPuppet({
         ctx.fill();
         ctx.stroke();
 
+        // Subtle torso rim highlight & collar depth without altering silhouette
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.beginPath();
+        ctx.ellipse(-26, 72, 22, 54, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+
         // Collar
         ctx.fillStyle = palette.outfitAccent;
         ctx.beginPath();
         ctx.ellipse(0, 24, 48, 22, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+
+        // Soft chin-to-neck cast shadow
+        ctx.fillStyle = "rgba(15, 23, 42, 0.18)";
+        ctx.beginPath();
+        ctx.ellipse(0, 16, 36, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
 
         // Mythic armor chest emblem if warrior
         if (palette.warriorArmor) {
@@ -753,6 +765,11 @@ export function Style2DPuppet({
         ctx.lineWidth = 5;
         ctx.beginPath();
         ctx.arc(ik.hx, ik.hy, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Subtle articulated thumb mitt bump
+        ctx.beginPath();
+        ctx.arc(ik.hx - side * 12, ik.hy - 8, 7.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       };
@@ -1077,27 +1094,36 @@ export function Style2DPuppet({
         const px = ex0 + lookX * 9;
         const py = ey0 - lookY * 7;
 
-        ctx.fillStyle = palette.iris;
+        const irisR = Math.max(6, 11.5 - wide * 2);
+        const irisGrad = ctx.createRadialGradient(px - 2, py - 2, 2, px, py, irisR);
+        irisGrad.addColorStop(0, palette.iris);
+        irisGrad.addColorStop(1, "#0f172a");
+        ctx.fillStyle = irisGrad;
         ctx.beginPath();
-        ctx.arc(px, py, 11.5 - wide * 2, 0, Math.PI * 2);
+        ctx.arc(px, py, irisR, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = "#0b0e17";
         ctx.beginPath();
-        ctx.arc(px, py, Math.max(3.5, 6.8 - wide * 2.8), 0, Math.PI * 2);
+        ctx.arc(px, py, Math.max(3.5, 6.4 - wide * 2.5), 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
-        ctx.arc(px - 4.2, py - 4.2, 3.2, 0, Math.PI * 2);
-        ctx.arc(px + 3.5, py + 3.2, 1.4, 0, Math.PI * 2);
+        ctx.arc(px - 4.2, py - 4.2, 3.4, 0, Math.PI * 2);
+        ctx.arc(px + 3.5, py + 3.2, 1.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
+        // Subtle upper eyelid crease + crisp eye outline
         ctx.strokeStyle = ink;
-        ctx.lineWidth = 4.5;
+        ctx.lineWidth = 4.8;
         ctx.beginPath();
         ctx.ellipse(ex0, ey0, rx, openH, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(ex0, ey0, rx + 2, -Math.PI * 0.85, -Math.PI * 0.15);
         ctx.stroke();
       };
 

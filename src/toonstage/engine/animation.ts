@@ -222,38 +222,58 @@ export function posAt(
 }
 
 // Action Mixer Dictionaries (16 arms × 12 legs × 10 head × 8 face × 7 speeds = 107,520 combos)
-const AR: Record<string, (t: number) => [number, number, number, number, number]> = {
-  rest: () => [-0.12, 0, 0.12, 0, 0],
-  up: () => [-2.65, 0, 2.65, 0, 0],
-  wave: (t) => [-0.12, 0, 2.35 + sn(t * 9) * 0.35, -0.15, -0.35],
-  clap: (t) => [0.18 + sn(t * 12) * 0.18, -0.95, -0.18 - sn(t * 12) * 0.18, -0.95, -0.9],
-  namaste: () => [0.16, -0.55, -0.16, -0.55, -1.45],
-  point: () => [-0.12, 0, 0.15, -1.52, -0.08],
-  swim: (t) => [-0.25, -0.8 + sn(t * 4) * 1.4, 0.25, -0.8 - sn(t * 4) * 1.4, -0.35],
-  drum: (t) => [-0.22, -0.75 + sn(t * 11) * 0.35, 0.22, -0.75 - sn(t * 11) * 0.35, -0.95],
-  hips: () => [-0.52, 0.18, 0.52, 0.18, -0.95],
-  fly: (t) => [-1.3 - sn(t * 7) * 0.7, 0, 1.3 + sn(t * 7) * 0.7, 0, -0.25],
-  think: () => [-0.12, -0.25, 0.22, -0.88, -1.45],
-  salute: () => [-0.12, 0, 0.55, -0.82, -1.55],
-  phone: () => [-0.12, 0, 0.38, -0.78, -1.65],
-  row: (t) => [-0.15, -0.85 + sn(t * 4) * 0.5, 0.15, -0.85 + sn(t * 4) * 0.5, -0.8],
-  punch: (t) => [-0.15, -1.35 * Math.max(0, sn(t * 8)), 0.15, -1.35 * Math.max(0, -sn(t * 8)), -0.65],
-  swing: (t) => [-0.12, sn(t * 5) * 0.85, 0.12, -sn(t * 5) * 0.85, -0.25],
+// Tuple: [aLZ, aLX, aRZ, aRX, eLX, eRX]
+const AR: Record<string, (t: number) => [number, number, number, number, number, number]> = {
+  rest: () => [-0.12, 0, 0.12, 0, -0.06, -0.06],
+  up: () => [-2.55, -0.18, 2.55, -0.18, -0.18, -0.18],
+  wave: (t) => [-0.12, -0.06, 2.32 + sn(t * 9) * 0.32, -0.22, -0.08, -0.55 - sn(t * 9) * 0.2],
+  clap: (t) => [0.22 + sn(t * 12) * 0.22, -0.92, -0.22 - sn(t * 12) * 0.22, -0.92, -0.95, -0.95],
+  namaste: () => [0.24, -0.55, -0.24, -0.55, -1.42, -1.42],
+  point: () => [-0.12, -0.05, 0.18, -1.52, -0.08, -0.1],
+  swim: (t) => [-0.28, -0.8 + sn(t * 4) * 1.4, 0.28, -0.8 - sn(t * 4) * 1.4, -0.35, -0.35],
+  drum: (t) => [-0.22, -0.75 + sn(t * 11) * 0.35, 0.22, -0.75 - sn(t * 11) * 0.35, -0.95, -0.95],
+  hips: () => [-0.56, 0.18, 0.56, 0.18, -1.05, -1.05],
+  fly: (t) => [-1.35 - sn(t * 7) * 0.65, -0.1, 1.35 + sn(t * 7) * 0.65, -0.1, -0.25, -0.25],
+  think: () => [-0.12, -0.1, 0.26, -0.92, -0.18, -1.55],
+  salute: () => [-0.12, 0, 0.58, -0.88, -0.08, -1.62],
+  phone: () => [-0.12, -0.05, 0.42, -0.86, -0.12, -1.68],
+  row: (t) => [-0.15, -0.85 + sn(t * 4) * 0.5, 0.15, -0.85 + sn(t * 4) * 0.5, -0.82, -0.82],
+  punch: (t) => [
+    -0.15,
+    -1.42 * Math.max(0.15, sn(t * 8)),
+    0.15,
+    -1.42 * Math.max(0.15, -sn(t * 8)),
+    -0.35 - 0.8 * Math.max(0, -sn(t * 8)),
+    -0.35 - 0.8 * Math.max(0, sn(t * 8)),
+  ],
+  swing: (t) => [-0.14, sn(t * 5) * 0.85, 0.14, -sn(t * 5) * 0.85, -0.28, -0.28],
 };
 
 const LG: Record<string, (t: number) => [number, number, number, number, number]> = {
   stand: () => [0, 0, 0, 0, 1],
-  squat: () => [-1, -1, 1.6, 1.6, 0.65],
-  march: (t) => [-Math.max(0, sn(t * 6)), -Math.max(0, -sn(t * 6)), sn(t * 6) > 0 ? 1 : 0, sn(t * 6) < 0 ? 1 : 0, 1],
-  kick: (t) => [-Math.max(0, sn(t * 5)) * 1.6, 0, 0, 0, 1],
-  sit: () => [-1.45, -1.45, 1.45, 1.45, 0.58],
-  hop: (t) => [0, 0, 0, 0, 1 + Math.abs(sn(t * 6)) * 0.5],
-  run: (t) => [sn(t * 12), -sn(t * 12), 0.8, 0.8, 1.05],
-  bhangra: (t) => [-Math.max(0, sn(t * 7)) * 1.2, -Math.max(0, -sn(t * 7)) * 1.2, 1, 1, 1 + Math.abs(sn(t * 7)) * 0.2],
-  kneel: () => [-1.5, 0, 1.5, 1.6, 0.55],
-  tiptoe: (t) => [sn(t * 3) * 0.2, -sn(t * 3) * 0.2, 0, 0, 1.1],
-  shuffle: (t) => [sn(t * 14) * 0.3, -sn(t * 14) * 0.3, 0.2, 0.2, 1],
-  lunge: () => [-1, 0.7, 1, 0.2, 0.8],
+  squat: () => [-0.95, -0.95, 1.55, 1.55, 0.66],
+  march: (t) => {
+    const s = sn(t * 6);
+    return [-Math.max(0, s) * 0.95, -Math.max(0, -s) * 0.95, Math.max(0, s) * 1.15, Math.max(0, -s) * 1.15, 1 + Math.abs(s) * 0.05];
+  },
+  kick: (t) => [-Math.max(0.18, Math.abs(sn(t * 5))) * 1.45, 0.12, 0.08, 0.05, 1],
+  sit: () => [-1.42, -1.42, 1.42, 1.42, 0.58],
+  hop: (t) => {
+    const lift = Math.max(0.22, Math.abs(sn(t * 6)));
+    return [-lift * 0.42, -lift * 0.42, lift * 0.78, lift * 0.78, 1 + lift * 0.48];
+  },
+  run: (t) => {
+    const s = sn(t * 11);
+    return [s * 0.95, -s * 0.95, Math.max(0.2, -s * 1.15 + 0.35), Math.max(0.2, s * 1.15 + 0.35), 1.02 + Math.abs(s) * 0.08];
+  },
+  bhangra: (t) => {
+    const s = sn(t * 7);
+    return [-Math.max(0, s) * 1.1, -Math.max(0, -s) * 1.1, 0.85, 0.85, 1 + Math.abs(s) * 0.22];
+  },
+  kneel: () => [-1.35, 0.18, 1.45, 1.45, 0.58],
+  tiptoe: (t) => [sn(t * 3.5) * 0.24, -sn(t * 3.5) * 0.24, 0.18, 0.18, 1.12],
+  shuffle: (t) => [sn(t * 14) * 0.36, -sn(t * 14) * 0.36, 0.26, 0.26, 1],
+  lunge: () => [-1.02, 0.68, 1.02, 0.22, 0.78],
 };
 
 const HD: Record<string, (t: number) => [number, number, number]> = {
@@ -329,13 +349,16 @@ export function poseCharacter(
   const mode = actKey?.mode ?? 'loop';
   const isFrozenPose = isCharFrozen || (Boolean(actKey) && mode === 'freeze');
 
-  // Effective animation time for this action (handles freeze / once / loop)
+  // Effective animation time for this action (handles freeze / once / loop + crisp paused preview offset)
   let animT = evalT;
   if (actKey) {
     if (mode === 'freeze') {
       animT = actKey.t + (actKey.freezeAt ?? 0.35);
     } else if (mode === 'once') {
-      animT = actKey.t + Math.min(1.4, Math.max(0, evalT - actKey.t));
+      animT = actKey.t + Math.min(1.4, Math.max(0.45, evalT - actKey.t));
+    } else if (!playing && !isFrozenPose && Math.abs(evalT - actKey.t) < 0.12) {
+      // Avoid sin(0)=0 flat preview when user clicks an action/movement while paused near keyframe
+      animT = actKey.t + 0.36;
     }
   }
 
@@ -377,25 +400,13 @@ export function poseCharacter(
   // Natural blinking (held open when frozen)
   const eye = isFrozenPose ? 0.12 : (evalT + o.id) % 3 < 0.12 ? 0.01 : 0.12;
 
-  if (p.walk) {
-    const run = p.walk > 1;
-    const c = sn(evalT * (run ? 11.5 : 7.5));
-    const k = run ? 0.92 : 0.62;
-    r.lL.rotation.x = c * k;
-    r.lR.rotation.x = -c * k;
-    r.aL.rotation.x = -c * k * 0.72;
-    r.aR.rotation.x = c * k * 0.72;
-    r.eL.rotation.x = -0.25 - Math.max(0, -c) * (run ? 0.7 : 0.4);
-    r.eR.rotation.x = -0.25 - Math.max(0, c) * (run ? 0.7 : 0.4);
-    r.kL.rotation.x = Math.max(0, -c) * (run ? 1.1 : 0.75);
-    r.kR.rotation.x = Math.max(0, c) * (run ? 1.1 : 0.75);
-    r.hips.rotation.y = -c * (run ? 0.16 : 0.1);
-    r.hips.rotation.x = run ? 0.14 : 0.05;
-    r.hips.position.y = 1 + Math.abs(c) * (run ? 0.08 : 0.045);
-  } else if (a.includes('|') && actKey) {
+  // Apply explicit action/movement FIRST so actions stay active even while a move track exists
+  const hasExplicitAction = a !== 'idle';
+  if (a.includes('|') && actKey) {
     const [ak, lk, hk, fk, spStr] = a.split('|');
     const sp = Number(spStr) || 1;
-    const q = (animT - actKey.t) * sp;
+    const rawDelta = animT - actKey.t;
+    const q = (Math.abs(rawDelta) < 0.12 && !playing && !isFrozenPose ? 0.42 : rawDelta) * sp;
     const A = (AR[ak] ?? AR.rest)(q);
     const L = (LG[lk] ?? LG.stand)(q);
     const H = (HD[hk] ?? HD.still)(q);
@@ -403,7 +414,7 @@ export function poseCharacter(
     r.aL.rotation.set(A[1], 0, A[0]);
     r.aR.rotation.set(A[3], 0, A[2]);
     r.eL.rotation.x = A[4];
-    r.eR.rotation.x = A[4];
+    r.eR.rotation.x = A[5];
     r.lL.rotation.x = L[0];
     r.lR.rotation.x = L[1];
     r.kL.rotation.x = L[2];
@@ -421,8 +432,9 @@ export function poseCharacter(
     r.head.rotation.x = sn(animT * 5) * 0.07;
     r.head.rotation.y = sn(animT * 2.7) * 0.08;
   } else if (a === 'wave') {
-    r.aR.rotation.set(-0.15, 0, 2.35);
-    r.eR.rotation.z = sn(animT * 9) * 0.45;
+    r.aR.rotation.set(-0.18, 0, 2.32 + sn(animT * 9) * 0.22);
+    r.eR.rotation.x = -0.32;
+    r.eR.rotation.z = sn(animT * 9) * 0.35;
   } else if (a === 'dance') {
     const c = sn(animT * 7);
     const beat = Math.abs(c);
@@ -439,9 +451,14 @@ export function poseCharacter(
     r.head.rotation.y = -c * 0.14;
     r.head.rotation.z = c * 0.08;
   } else if (a === 'jump') {
-    r.hips.position.y = 1 + Math.abs(sn(animT * 5)) * 0.75;
-    r.aL.rotation.z = -2.35;
-    r.aR.rotation.z = 2.35;
+    const lift = Math.max(0.45, Math.abs(sn(animT * 5)));
+    r.hips.position.y = 1 + lift * 0.65;
+    r.lL.rotation.x = -lift * 0.38;
+    r.lR.rotation.x = -lift * 0.38;
+    r.kL.rotation.x = lift * 0.68;
+    r.kR.rotation.x = lift * 0.68;
+    r.aL.rotation.set(-0.25, 0, -2.25);
+    r.aR.rotation.set(-0.25, 0, 2.25);
   } else if (a === 'sit') {
     r.hips.position.y = 0.58;
     r.lL.rotation.x = -1.45;
@@ -485,9 +502,32 @@ export function poseCharacter(
     r.eR.rotation.set(-1.45, 0, -0.62);
     r.head.rotation.x = 0.18;
   } else if (a === 'fall' && actKey) {
-    const f = Math.min(1, (animT - actKey.t) * 2);
+    const rawFall = (animT - actKey.t) * 2;
+    const f = Math.min(1, rawFall <= 0 && !playing ? 0.9 : rawFall);
     mesh.rotation.x = -1.5 * f;
     mesh.position.y = 0.25 * f;
+  }
+
+  // Layer locomotion stride onto legs (unless full-body action owns legs) and onto idle arms
+  const overridesLegs = a === 'jump' || a === 'sit' || a === 'fall' || a === 'dance' || a.includes('|');
+  if (p.walk && !overridesLegs) {
+    const run = p.walk > 1;
+    const walkT = evalT === 0 && !playing ? 0.25 : evalT;
+    const c = sn(walkT * (run ? 11.5 : 7.5));
+    const k = run ? 0.92 : 0.62;
+    r.lL.rotation.x = c * k;
+    r.lR.rotation.x = -c * k;
+    r.kL.rotation.x = Math.max(0, -c) * (run ? 1.1 : 0.75);
+    r.kR.rotation.x = Math.max(0, c) * (run ? 1.1 : 0.75);
+    r.hips.rotation.y = -c * (run ? 0.16 : 0.1);
+    r.hips.rotation.x = run ? 0.14 : 0.05;
+    r.hips.position.y = 1 + Math.abs(c) * (run ? 0.08 : 0.045);
+    if (!hasExplicitAction) {
+      r.aL.rotation.x = -c * k * 0.72;
+      r.aR.rotation.x = c * k * 0.72;
+      r.eL.rotation.x = -0.25 - Math.max(0, -c) * (run ? 0.7 : 0.4);
+      r.eR.rotation.x = -0.25 - Math.max(0, c) * (run ? 0.7 : 0.4);
+    }
   }
 
   // Speaking lip-sync override (suppressed when character is frozen)

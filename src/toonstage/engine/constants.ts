@@ -212,6 +212,28 @@ export const BUILTIN_PROPS: Record<string, PropPartDef[]> = {
   SoilCutaway: [
     [B, 2.5, 1.15, 1.7, 0, 0.6, 0, '#78350f'],
   ],
+  CauliflowerRow: [
+    [B, 2.8, 0.34, 1.1, 0, 0.17, 0, '#6b3e1f'],
+  ],
+  CashFan: [
+    [B, 0.56, 0.06, 0.28, 0, 0.18, 0, '#16a34a'],
+    [B, 0.56, 0.06, 0.28, 0.04, 0.25, 0.02, '#a855f7'],
+    [B, 0.56, 0.06, 0.28, -0.04, 0.32, -0.02, '#22c55e'],
+    [B, 0.14, 0.22, 0.3, 0, 0.25, 0, '#fde047'],
+  ],
+  StripedBarrier: [
+    [U, 0.09, 1.1, 0.09, -0.95, 0.55, 0, '#334155'],
+    [U, 0.09, 1.1, 0.09, 0.95, 0.55, 0, '#334155'],
+    [B, 2.2, 0.26, 0.08, 0, 0.92, 0, '#facc15'],
+    [B, 0.42, 0.27, 0.09, -0.68, 0.92, 0, '#dc2626'],
+    [B, 0.42, 0.27, 0.09, 0, 0.92, 0, '#dc2626'],
+    [B, 0.42, 0.27, 0.09, 0.68, 0.92, 0, '#dc2626'],
+  ],
+  DripPipe: [
+    [U, 0.09, 2.9, 0.09, 0, 0.16, 0, '#0f172a'],
+    [U, 0.18, 0.24, 0.18, -1.35, 0.22, 0, '#0284c7'],
+    [U, 0.18, 0.24, 0.18, 1.35, 0.22, 0, '#dc2626'],
+  ],
 };
 
 export const BASE_PROP_NAMES = Object.keys(BUILTIN_PROPS);
@@ -587,6 +609,52 @@ export function createPaddyDemoScene(): SceneData {
       { t: 2.8, s: 'Face', id: 2 },
       { t: 5.8, s: 'Wide' },
       { t: 8.6, s: 'Face', id: 1 },
+    ],
+  };
+}
+
+export function createCauliflowerFarmScene(): SceneData {
+  // Inspired by Katti Chupista 3D Shorts: furrowed CauliflowerRows, DripPipe, StripedBarrier & CashFan
+  const farmer = makeStageObject(1, 'Farmer', 1, -0.35, 1.35, 0.15);
+  farmer.moves = [
+    { t: 5.0, x: -0.35, z: 1.35 },
+    { t: 6.8, x: 1.05, z: 1.45 },
+  ];
+  farmer.acts = [
+    { t: 0, a: 'point', dur: 3.2 },
+    { t: 3.2, a: 'talk', dur: 3.3 },
+    { t: 6.6, a: 'up|hop|nod|happy|1.2', dur: 3.2 },
+    { t: 9.8, a: 'namaste', dur: 3.2 },
+  ];
+
+  return {
+    set: 'Paddy',
+    len: 13,
+    noFace: false,
+    noFaceV2: true,
+    objs: [
+      farmer,
+      makeStageObject(2, 'CauliflowerRow', 0, -1.6, -1.4, 0),
+      makeStageObject(3, 'CauliflowerRow', 0, 1.6, -1.4, 0),
+      makeStageObject(4, 'CauliflowerRow', 0, -1.6, -3.2, 0),
+      makeStageObject(5, 'CauliflowerRow', 0, 1.6, -3.2, 0),
+      makeStageObject(6, 'DripPipe', 0, 0, -2.3, 0),
+      makeStageObject(7, 'StripedBarrier', 0, 2.2, 1.2, -0.25),
+      makeStageObject(8, 'CashFan', 0, 0.65, 2.1, 0),
+      makeStageObject(9, 'Tree', 0, -4.4, -5.8, 0),
+      makeStageObject(10, 'House', 0, 4.8, -7.2, -0.3),
+    ],
+    caps: [
+      { t: 0.3, who: 1, text: '65 DAYS · 1 ACRE CAULIFLOWER FARM!', dur: 2.8 },
+      { t: 3.4, who: 1, text: 'DRIP IRRIGATION SAVES 50% WATER!', dur: 3.0 },
+      { t: 6.8, who: 1, text: 'UP TO ₹1.35 LAKHS PROFIT PER HARVEST!', dur: 3.0 },
+      { t: 10.0, who: 1, text: 'SUBSCRIBE FOR NEXT FARM 3D STORY!', dur: 2.8 },
+    ],
+    shots: [
+      { t: 0, s: 'Wide' },
+      { t: 3.3, s: 'Close', id: 2 },
+      { t: 6.6, s: 'Face', id: 1 },
+      { t: 9.8, s: 'Low', id: 1 },
     ],
   };
 }

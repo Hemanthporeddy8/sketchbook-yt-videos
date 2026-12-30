@@ -28,6 +28,7 @@ import { TopBar } from './components/TopBar';
 import {
   BUILTIN_PROPS,
   createAllCastStoryScene,
+  createCauliflowerFarmScene,
   createDemoScene,
   createEmptyScene,
   createPaddyDemoScene,
@@ -447,6 +448,9 @@ export default function App() {
     }
     setSelectedBlock({ kind: 'act', objId: target.id, index: finalIdx });
     commitScene(next, true, false);
+    if (tNow > time) {
+      handleSeek(tNow);
+    }
     showToast(
       `${getDisplayName(target.type)} → ${action.split('|')[0]}${item.mode === 'freeze' ? ' (frozen)' : item.mode === 'once' ? ' (once)' : ''}`,
     );
@@ -873,6 +877,22 @@ export default function App() {
               >
                 <Sparkles className="w-3 h-3" />
                 <span>Paddy Movie</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const farm = createCauliflowerFarmScene();
+                  setSelectedId(farm.objs[0]?.id ?? null);
+                  setSelectedBlock(null);
+                  handleSeek(0);
+                  commitScene(farm, true, true, farm.objs[0]?.id ?? null);
+                  showToast('Cauliflower 3D Farm Short loaded!');
+                }}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-semibold bg-lime-500/15 border border-lime-500/40 text-lime-700 dark:text-lime-300 hover:bg-lime-500/25 transition-colors cursor-pointer"
+                title="Load Cauliflower 3D Farm Short (drip lines, cauliflower rows, profit cash fan)"
+              >
+                <Sparkles className="w-3 h-3" />
+                <span>Farm 3D</span>
               </button>
               <button
                 type="button"

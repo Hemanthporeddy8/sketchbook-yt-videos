@@ -5,6 +5,7 @@ import { Studio2D } from "./twod/Studio2D";
 import ToonStageApp from "./toonstage/App";
 import { DirectorStageWorkspace } from "./mocaplab/StudioWorkspaces";
 import { VideoEditorWorkspace } from "./mocaplab/VideoEditorWorkspace";
+import { GlobalAnimStudio } from "./globalanim/GlobalAnimStudio";
 import { DisplayScreen } from "./ui/DisplayScreen";
 import { roomSync } from "./sync/roomSync";
 
@@ -33,7 +34,9 @@ export default function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#07080c] text-slate-200">
       <Header />
 
-      {mode === "live3d" ? (
+      {mode === "global" ? (
+        <GlobalAnimStudio />
+      ) : mode === "live3d" ? (
         <DirectorStageWorkspace stageKind="3d" />
       ) : mode === "live2d" ? (
         <DirectorStageWorkspace stageKind="2d" />

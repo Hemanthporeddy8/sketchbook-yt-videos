@@ -5,6 +5,7 @@ import {
   Circle,
   Clapperboard,
   Download,
+  Globe2,
   Image as ImageIcon,
   Pause,
   Pencil,
@@ -201,6 +202,11 @@ export function Header() {
         {modeBtn("live2d", "Live 2D", Camera, "bg-amber-500 text-slate-950 font-bold")}
       </div>
 
+      {/* Global 3D Map & Geopolitics Studio */}
+      <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-sky-400/30 bg-sky-500/[0.06] p-0.5">
+        {modeBtn("global", "Global Animation", Globe2, "bg-sky-400 text-slate-950 font-bold")}
+      </div>
+
       {isFilm && (
         <input
           value={projectName}
@@ -210,7 +216,7 @@ export function Header() {
         />
       )}
 
-      {!isLiveMode && mode !== "3dflat" && (
+      {!isLiveMode && mode !== "3dflat" && mode !== "global" && (
         <div className="flex shrink-0 rounded-lg border border-white/10 bg-black/30 p-0.5">
           {ASPECTS.map((a) => (
             <button
@@ -228,7 +234,7 @@ export function Header() {
         </div>
       )}
 
-      {!isLiveMode && mode !== "3dflat" && (
+      {!isLiveMode && mode !== "3dflat" && mode !== "global" && (
         <button
           onClick={() => setSecondScreenOpen(true)}
           title="Connect two devices with Smart Room Code (Controller + Full Screen TV/iPad)"

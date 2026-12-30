@@ -7,6 +7,7 @@ import { SETS } from './constants';
 import { StageEnvironment } from './environment';
 import { MocapController } from './mocap';
 import {
+  buildCauliflowerRowGroup,
   buildPropGroup,
   buildSoilCutawayGroup,
   buildVariantPropDef,
@@ -554,6 +555,8 @@ export class ToonStageEngine {
         });
       } else if (o.type === 'SoilCutaway' || o.type.startsWith('SoilCutaway~')) {
         group = buildSoilCutawayGroup(this.contactShadowTex);
+      } else if (o.type === 'CauliflowerRow' || o.type.startsWith('CauliflowerRow~')) {
+        group = buildCauliflowerRowGroup(this.contactShadowTex);
       } else {
         let def: PropPartDef[] | undefined | null = this.propsLibrary[o.type];
         if (!def && o.type.includes('~')) {

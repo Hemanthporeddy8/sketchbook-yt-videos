@@ -203,7 +203,15 @@ export const useStore = create<StudioState>()(
       setProjectName: (n) => set({ projectName: n }),
       setMode: (m) =>
         set({
-          mode: m === "live3d" || m === "live2d" || m === "2d" || m === "3dflat" ? m : "2d",
+          mode:
+            m === "live3d" ||
+            m === "live2d" ||
+            m === "2d" ||
+            m === "3dflat" ||
+            m === "global" ||
+            m === "editor"
+              ? m
+              : "2d",
         }),
       setLeftTab: (t) => set({ leftTab: t }),
       setRightTab: (t) => set({ rightTab: t }),

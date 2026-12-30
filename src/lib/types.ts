@@ -156,7 +156,8 @@ export type Mode =
   | "live3d"
   | "live2d"
   | "editor"
-  | "mocaplab";
+  | "mocaplab"
+  | "global";
 export type LeftTab = "cast" | "library" | "worlds" | "build";
 export type RightTab = "inspector" | "mocap";
 export type Aspect = "16:9" | "9:16" | "1:1";

@@ -304,6 +304,84 @@ export function buildSoilCutawayGroup(contactShadowTex: THREE.CanvasTexture): TH
   return group;
 }
 
+/** Raised soil ridge + black drip irrigation line + green outer leaf rosettes + bumpy white cauliflower curds (Katti Chupista 3D farm prop) */
+export function buildCauliflowerRowGroup(contactShadowTex: THREE.CanvasTexture): THREE.Group {
+  const group = new THREE.Group();
+  const soilMat = getCartoonMaterial('#6b3e1f', { roughness: 0.94, metalness: 0.02 });
+  const dripMat = getCartoonMaterial('#18181b', { roughness: 0.42, metalness: 0.15 });
+  const leafMat = getCartoonMaterial('#22c55e', { roughness: 0.72, metalness: 0.02 });
+  const leafDarkMat = getCartoonMaterial('#15803d', { roughness: 0.78, metalness: 0.02 });
+  const curdMat = getCartoonMaterial('#fafaf9', { roughness: 0.68, metalness: 0.02 });
+
+  // Tilled soil ridge
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.34, 1.05), soilMat);
+  ridge.position.y = 0.17;
+  ridge.castShadow = true;
+  ridge.receiveShadow = true;
+  group.add(ridge);
+
+  // Drip irrigation lateral hose down the center
+  const dripGeo = new THREE.CylinderGeometry(0.032, 0.032, 2.86, 10);
+  dripGeo.rotateZ(Math.PI / 2);
+  const drip = new THREE.Mesh(dripGeo, dripMat);
+  drip.position.set(0, 0.36, 0.24);
+  drip.castShadow = true;
+  group.add(drip);
+
+  // 4 Cauliflower heads with radial outer leaves along the ridge
+  const leafGeo = new THREE.SphereGeometry(0.24, 10, 8);
+  leafGeo.scale(1.15, 0.36, 0.72);
+  const curdGeo = new THREE.SphereGeometry(0.18, 12, 10);
+  curdGeo.scale(1, 0.82, 1);
+
+  for (let i = 0; i < 4; i++) {
+    const cx = -1.02 + i * 0.68;
+    const plant = new THREE.Group();
+    plant.position.set(cx, 0.38, -0.04);
+
+    // 5 outer wrapper leaves
+    for (let l = 0; l < 5; l++) {
+      const ang = (l / 5) * Math.PI * 2 + i * 0.4;
+      const leaf = new THREE.Mesh(leafGeo, l % 2 === 0 ? leafMat : leafDarkMat);
+      leaf.position.set(Math.cos(ang) * 0.17, 0.04, Math.sin(ang) * 0.17);
+      leaf.rotation.y = -ang;
+      leaf.rotation.z = 0.35;
+      leaf.castShadow = true;
+      plant.add(leaf);
+    }
+
+    // Creamy white bumpy cauliflower curd center
+    const curd = new THREE.Mesh(curdGeo, curdMat);
+    curd.position.y = 0.11;
+    curd.castShadow = true;
+    plant.add(curd);
+    for (let f = 0; f < 4; f++) {
+      const ang = (f / 4) * Math.PI * 2;
+      const floret = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), curdMat);
+      floret.position.set(Math.cos(ang) * 0.08, 0.15, Math.sin(ang) * 0.08);
+      plant.add(floret);
+    }
+
+    group.add(plant);
+  }
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.3, 1.5),
+    new THREE.MeshBasicMaterial({
+      map: contactShadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.68,
+    }),
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.012;
+  shadow.userData.isHelper = true;
+  group.add(shadow);
+
+  return group;
+}
+
 export function disposeObjectSubtree(obj: THREE.Object3D): void {
   obj.userData.disposed = true;
   obj.traverse((child) => {
