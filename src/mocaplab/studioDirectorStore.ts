@@ -46,6 +46,15 @@ export interface RecordedTake {
 }
 
 export type PuppetFxKind = "none" | "shock" | "rage" | "smirk" | "blush";
+export type GreenScreenMode = "off" | "full" | "board";
+
+export interface DirectorActionClip {
+  id: string;
+  slotId: string;
+  action: ActionPreset;
+  startSec: number;
+  durationSec: number;
+}
 
 const STORAGE_KEY = "pixelstage_director_v1";
 
@@ -364,6 +373,33 @@ export const liveStageMove = {
   positions: new Map<string, { x: number; z: number; facing: number; isWalking: boolean }>(),
 };
 
+/** High-frequency 60fps action timeline transport & clock synced by WebGL / Canvas2D stages. */
+export const liveDirectorTimeline = {
+  playing: false,
+  time: 0,
+  duration: 16,
+  loop: true,
+  scrubActive: false,
+};
+
+export function resolveClipActionAtTime(
+  slotId: string,
+  t: number,
+  clips: DirectorActionClip[],
+  fallback: ActionPreset,
+  useClips: boolean,
+): ActionPreset {
+  if (!useClips || clips.length === 0) return fallback;
+  let matched: DirectorActionClip | null = null;
+  for (let i = 0; i < clips.length; i++) {
+    const c = clips[i];
+    if (c.slotId === slotId && t >= c.startSec - 0.001 && t < c.startSec + c.durationSec) {
+      if (!matched || c.startSec >= matched.startSec) matched = c;
+    }
+  }
+  return matched ? matched.action : fallback;
+}
+
 let idSeq = 100;
 const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${idSeq++}`;
 
@@ -376,10 +412,23 @@ export interface StudioDirectorState {
   // Background, Props & Animals
   stageSet: StageSetId;
   greenScreen: boolean;
+  greenScreenMode: GreenScreenMode;
+  screenMediaUrl: string | null;
+  screenMediaKind: "image" | "video";
+  screenMediaName: string;
   customBgUrl: string | null;
   customBgKind: "image" | "video";
   customBgName: string;
   stageProps: StagePropItem[];
+
+  // Interactive Character Action Timeline
+  actionClips: DirectorActionClip[];
+  timelineDuration: number;
+  timelinePlaying: boolean;
+  timelineTime: number;
+  timelineLoop: boolean;
+  timelineFollowsPlayhead: boolean;
+  selectedClipId: string | null;
   stageAnimals: StageCastItem[];
   savedPresets: SavedScenePreset[];
 
@@ -409,7 +458,21 @@ export interface StudioDirectorState {
   // Set, Props & Animals Management
   setStageSet: (set: StageSetId) => void;
   setGreenScreen: (v: boolean) => void;
+  setGreenScreenMode: (mode: GreenScreenMode) => void;
+  setScreenMedia: (url: string | null, name?: string, kind?: "image" | "video") => void;
   setCustomBg: (url: string | null, name?: string, kind?: "image" | "video") => void;
+
+  // Timeline Actions
+  addActionClip: (slotId: string, action: ActionPreset, startSec?: number, durationSec?: number) => DirectorActionClip;
+  updateActionClip: (id: string, patch: Partial<DirectorActionClip>) => void;
+  deleteActionClip: (id: string) => void;
+  clearActionClips: () => void;
+  selectActionClip: (id: string | null) => void;
+  setTimelinePlaying: (playing: boolean) => void;
+  setTimelineTime: (t: number) => void;
+  setTimelineDuration: (dur: number) => void;
+  setTimelineLoop: (loop: boolean) => void;
+  setTimelineFollowsPlayhead: (v: boolean) => void;
   addProp: (kind: StagePropItem["kind"]) => void;
   updatePropSlot: (id: string, slot: StagePropItem["slot"]) => void;
   removeProp: (id: string) => void;
@@ -456,12 +519,32 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
 
   stageSet: "studio",
   greenScreen: false,
+  greenScreenMode: "off",
+  screenMediaUrl: null,
+  screenMediaKind: "image",
+  screenMediaName: "",
   customBgUrl: null,
   customBgKind: "image",
   customBgName: "",
   stageProps: [],
   stageAnimals: [],
   savedPresets: initialPresets,
+
+  actionClips: [
+    { id: "clip-init-1", slotId: "slot-1", action: "explain", startSec: 0, durationSec: 4 },
+    { id: "clip-init-2", slotId: "slot-1", action: "point", startSec: 4, durationSec: 3.5 },
+    { id: "clip-init-3", slotId: "slot-1", action: "wave", startSec: 7.5, durationSec: 3.5 },
+    { id: "clip-init-4", slotId: "slot-1", action: "bhangra", startSec: 11, durationSec: 5 },
+    { id: "clip-init-5", slotId: "slot-2", action: "talk", startSec: 1.5, durationSec: 4.5 },
+    { id: "clip-init-6", slotId: "slot-2", action: "thumbsup", startSec: 6, durationSec: 3.5 },
+    { id: "clip-init-7", slotId: "slot-2", action: "dance", startSec: 11, durationSec: 5 },
+  ],
+  timelineDuration: 16,
+  timelinePlaying: false,
+  timelineTime: 0,
+  timelineLoop: true,
+  timelineFollowsPlayhead: false,
+  selectedClipId: null,
 
   directorLook: "pbr",
   steppedFps: true,
@@ -505,8 +588,8 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
     const presets: Array<[number, number, number]> = [
       [-0.58, 0, 0.22],
       [0.68, -0.14, -0.38],
-      [-1.35, -0.35, 0.42],
-      [1.42, -0.35, -0.45],
+      [-1.5, -0.22, 0.34],
+      [1.5, -0.22, -0.34],
     ];
     const [x, z, facing] = presets[idx % presets.length];
     const slot: StageActorSlot = {
@@ -537,11 +620,25 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
 
   setActiveActorAction: (action) => {
     const st = get();
-    const needsFull = action === "walk" || action === "run" || action === "dance" || action === "jump" || action === "hero" || action === "sit";
+    const needsFull =
+      action === "walk" ||
+      action === "run" ||
+      action === "dance" ||
+      action === "bhangra" ||
+      action === "march" ||
+      action === "jump" ||
+      action === "kick" ||
+      action === "punch" ||
+      action === "hero" ||
+      action === "sit";
     set({
       stageActors: st.stageActors.map((a) =>
         a.slotId === st.activeActorSlotId ? { ...a, action } : a,
       ),
+      actionClips: st.selectedClipId
+        ? st.actionClips.map((c) => (c.id === st.selectedClipId ? { ...c, action } : c))
+        : st.actionClips,
+      ...(st.selectedClipId ? {} : { timelineFollowsPlayhead: false }),
       ...(needsFull ? { bodyFraming: "full" as BodyFraming } : {}),
     });
   },
@@ -552,8 +649,8 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
     const presets: Array<[number, number, number]> = [
       [-0.58, 0, 0.22],
       [0.68, -0.14, -0.38],
-      [-1.35, -0.35, 0.42],
-      [1.42, -0.35, -0.45],
+      [-1.5, -0.22, 0.34],
+      [1.5, -0.22, -0.34],
     ];
     set({
       stageActors: st.stageActors.map((a, i) => {
@@ -564,7 +661,90 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
   },
 
   setStageSet: (stageSet) => set({ stageSet }),
-  setGreenScreen: (greenScreen) => set({ greenScreen }),
+  setGreenScreen: (greenScreen) =>
+    set({ greenScreen, greenScreenMode: greenScreen ? "full" : "off" }),
+
+  setGreenScreenMode: (greenScreenMode) =>
+    set({ greenScreenMode, greenScreen: greenScreenMode === "full" }),
+
+  setScreenMedia: (url, name = "", kind = "image") => {
+    const prev = get().screenMediaUrl;
+    if (prev && prev !== url && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+    const curMode = get().greenScreenMode;
+    set({
+      screenMediaUrl: url,
+      screenMediaName: url ? name : "",
+      screenMediaKind: kind,
+      greenScreenMode: url && curMode === "off" ? "board" : curMode,
+      greenScreen: (url && curMode === "off" ? "board" : curMode) === "full",
+    });
+  },
+
+  addActionClip: (slotId, action, startSec, durationSec = 3.0) => {
+    const st = get();
+    const start = Math.max(0, Math.round((startSec ?? st.timelineTime) * 10) / 10);
+    const dur = Math.max(0.5, Math.round(durationSec * 10) / 10);
+    const clip: DirectorActionClip = {
+      id: nextId("clip"),
+      slotId,
+      action,
+      startSec: start,
+      durationSec: dur,
+    };
+    const nextDur = Math.max(st.timelineDuration, Math.ceil(start + dur + 1));
+    liveDirectorTimeline.duration = nextDur;
+    set({
+      actionClips: [...st.actionClips, clip],
+      timelineDuration: nextDur,
+      selectedClipId: clip.id,
+      timelineFollowsPlayhead: true,
+    });
+    return clip;
+  },
+
+  updateActionClip: (id, patch) =>
+    set((st) => {
+      const next = st.actionClips.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      const maxEnd = next.reduce((mx, c) => Math.max(mx, c.startSec + c.durationSec), 12);
+      const dur = Math.max(st.timelineDuration, Math.ceil(maxEnd));
+      liveDirectorTimeline.duration = dur;
+      return { actionClips: next, timelineDuration: dur };
+    }),
+
+  deleteActionClip: (id) =>
+    set((st) => ({
+      actionClips: st.actionClips.filter((c) => c.id !== id),
+      selectedClipId: st.selectedClipId === id ? null : st.selectedClipId,
+    })),
+
+  clearActionClips: () => set({ actionClips: [], selectedClipId: null, timelineFollowsPlayhead: false }),
+
+  selectActionClip: (selectedClipId) => set({ selectedClipId }),
+
+  setTimelinePlaying: (timelinePlaying) => {
+    liveDirectorTimeline.playing = timelinePlaying;
+    set({ timelinePlaying, timelineFollowsPlayhead: timelinePlaying ? true : get().timelineFollowsPlayhead });
+  },
+
+  setTimelineTime: (t) => {
+    const dur = Math.max(2, get().timelineDuration);
+    const clamped = Math.max(0, Math.min(dur, t));
+    liveDirectorTimeline.time = clamped;
+    set({ timelineTime: clamped, timelineFollowsPlayhead: true });
+  },
+
+  setTimelineDuration: (dur) => {
+    const safe = Math.max(4, Math.min(120, Math.round(dur)));
+    liveDirectorTimeline.duration = safe;
+    set({ timelineDuration: safe });
+  },
+
+  setTimelineLoop: (timelineLoop) => {
+    liveDirectorTimeline.loop = timelineLoop;
+    set({ timelineLoop });
+  },
+
+  setTimelineFollowsPlayhead: (timelineFollowsPlayhead) => set({ timelineFollowsPlayhead }),
 
   setCustomBg: (url, name = "", kind = "image") => {
     const prev = get().customBgUrl;

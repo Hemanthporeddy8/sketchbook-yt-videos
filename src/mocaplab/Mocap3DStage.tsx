@@ -13,7 +13,13 @@ import {
   type StagePropItem,
   type StageSetId,
 } from "./stageExtras";
-import { liveStageMove } from "./studioDirectorStore";
+import {
+  liveDirectorTimeline,
+  liveStageMove,
+  resolveClipActionAtTime,
+  useStudioDirector,
+  type GreenScreenMode,
+} from "./studioDirectorStore";
 
 /* -------------------------------------------------------------------------- */
 /* Reusable High-Craft Three.js Mocap Stage                                   */
@@ -63,6 +69,11 @@ export interface Mocap3DStageProps {
   customBgKind?: "image" | "video";
   /** Pure broadcast green screen (#00b140 chroma key) overriding set/floor */
   greenScreen?: boolean;
+  /** 'off' | 'full' (entire frame green / media) | 'board' (3D green screen board stand on stage) */
+  greenScreenMode?: GreenScreenMode;
+  /** Media uploaded directly onto the Green Screen (full or board) */
+  screenMediaUrl?: string | null;
+  screenMediaKind?: "image" | "video";
   /** Increment to exit free 360° orbit and reset to active preset camera */
   camResetToken?: number;
   /** Optional ref callback so the studio can record this exact WebGL canvas */
@@ -221,6 +232,9 @@ export function Mocap3DStage({
   customBgUrl = null,
   customBgKind = "image",
   greenScreen = false,
+  greenScreenMode = greenScreen ? "full" : "off",
+  screenMediaUrl = null,
+  screenMediaKind = "image",
   camResetToken = 0,
   onCanvasReady,
 }: Mocap3DStageProps) {
@@ -277,6 +291,9 @@ export function Mocap3DStage({
   const defaultBgRef = useRef<THREE.Texture | null>(null);
   const customBgTexRef = useRef<THREE.Texture | null>(null);
   const bgVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const screenTexRef = useRef<THREE.Texture | null>(null);
+  const screenVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const greenBoardRef = useRef<{ group: THREE.Group; screenMat: THREE.MeshBasicMaterial } | null>(null);
   const defaultFogRef = useRef<THREE.FogExp2 | null>(null);
   const stageSceneryRef = useRef<THREE.Object3D[]>([]);
   const extrasGroupRef = useRef<THREE.Group | null>(null);
@@ -547,6 +564,36 @@ export function Mocap3DStage({
     const extrasGroup = new THREE.Group();
     scene.add(extrasGroup);
     extrasGroupRef.current = extrasGroup;
+
+    // 3D Physical Green Screen Board / Studio Monitor Stand behind cast (shown in greenScreenMode === "board")
+    const boardGroup = new THREE.Group();
+    boardGroup.position.set(0, 0, -1.05);
+    boardGroup.visible = false;
+    const frameMat = new THREE.MeshStandardMaterial({ color: "#141822", roughness: 0.36, metalness: 0.72 });
+    const legGeoB = new THREE.CylinderGeometry(0.032, 0.04, 1.55, 10);
+    const footGeoB = new THREE.BoxGeometry(0.12, 0.045, 0.62);
+    const bezelGeoB = new THREE.BoxGeometry(2.74, 1.56, 0.07);
+    const screenGeoB = new THREE.PlaneGeometry(2.58, 1.44);
+    const screenMatB = new THREE.MeshBasicMaterial({ color: "#00b140" });
+    stageDisposables.push(frameMat, legGeoB, footGeoB, bezelGeoB, screenGeoB, screenMatB);
+
+    for (const sx of [-1.05, 1.05]) {
+      const leg = new THREE.Mesh(legGeoB, frameMat);
+      leg.position.set(sx, 0.78, -0.02);
+      boardGroup.add(leg);
+      const foot = new THREE.Mesh(footGeoB, frameMat);
+      foot.position.set(sx, 0.022, 0);
+      boardGroup.add(foot);
+    }
+    const bezel = new THREE.Mesh(bezelGeoB, frameMat);
+    bezel.position.set(0, 1.62, -0.04);
+    bezel.castShadow = true;
+    boardGroup.add(bezel);
+    const screenPlane = new THREE.Mesh(screenGeoB, screenMatB);
+    screenPlane.position.set(0, 1.62, 0.002);
+    boardGroup.add(screenPlane);
+    scene.add(boardGroup);
+    greenBoardRef.current = { group: boardGroup, screenMat: screenMatB };
 
     // Dynamic host for custom multi-actor Director Cast
     const customCastGroup = new THREE.Group();
@@ -899,6 +946,28 @@ export function Mocap3DStage({
       const { exaggeration } = useMocapLab.getState();
       const stepped = propsRef.current.steppedFps;
 
+      // Advance live Director Action Timeline if playing
+      let timelineUiSyncAccum = 0;
+      const stDir = useStudioDirector.getState();
+      const tlActive = stDir.timelinePlaying || stDir.timelineFollowsPlayhead;
+      if (liveDirectorTimeline.playing) {
+        liveDirectorTimeline.time += rawDt;
+        const dur = Math.max(2, liveDirectorTimeline.duration);
+        if (liveDirectorTimeline.time >= dur) {
+          if (liveDirectorTimeline.loop) {
+            liveDirectorTimeline.time = 0;
+          } else {
+            liveDirectorTimeline.time = dur;
+            liveDirectorTimeline.playing = false;
+            stDir.setTimelinePlaying(false);
+          }
+        }
+        timelineUiSyncAccum += rawDt;
+        if (timelineUiSyncAccum >= 0 || Math.floor((liveDirectorTimeline.time - rawDt) * 15) !== Math.floor(liveDirectorTimeline.time * 15)) {
+          useStudioDirector.setState({ timelineTime: liveDirectorTimeline.time });
+        }
+      }
+
       // Option 2 Spider-Verse 12fps "on twos" animation stepping
       let shouldUpdatePose = true;
       let poseDt = rawDt;
@@ -946,9 +1015,17 @@ export function Mocap3DStage({
             entry.handle.root.rotation.y = THREE.MathUtils.damp(entry.handle.root.rotation.y, rt.facing, 10, poseDt);
             entry.shadow.position.set(rt.x, 0.01, rt.z);
 
-            const effectiveAction: ActionPreset = isActive && rt.isWalking ? "walk" : spec.action;
+            const clipAction = resolveClipActionAtTime(
+              entry.slotId,
+              liveDirectorTimeline.time,
+              stDir.actionClips,
+              spec.action,
+              tlActive,
+            );
+            const effectiveAction: ActionPreset = isActive && rt.isWalking ? "walk" : clipAction;
             if (isActive && (effectiveAction === "walk" || effectiveAction === "run")) anyWalking = true;
-            entry.handle.updateFromPerf(livePerf, exaggeration, poseDt, !isActive, effectiveAction);
+            const perfForActor = tlActive ? { ...livePerf, time: liveDirectorTimeline.time } : livePerf;
+            entry.handle.updateFromPerf(perfForActor, exaggeration, poseDt, !isActive, effectiveAction);
 
             if (isActive) {
               activeWorldX = rt.x;
@@ -1166,6 +1243,16 @@ export function Mocap3DStage({
         bgVideoElRef.current.src = "";
         bgVideoElRef.current = null;
       }
+      if (screenTexRef.current) {
+        screenTexRef.current.dispose();
+        screenTexRef.current = null;
+      }
+      if (screenVideoElRef.current) {
+        screenVideoElRef.current.pause();
+        screenVideoElRef.current.src = "";
+        screenVideoElRef.current = null;
+      }
+      greenBoardRef.current = null;
       defaultFogRef.current = null;
       stageSceneryRef.current = [];
       sceneRef.current = null;
@@ -1325,10 +1412,12 @@ export function Mocap3DStage({
     }
   }, [stageProps, stageCast, variant, directorLook, stageSet]);
 
-  // Dynamically swap green screen or custom uploaded photo/video backdrop without restarting WebGL
+  // Dynamically swap Full Green Screen, Physical Green Screen Board + Uploaded Screen Media / BG without restarting WebGL
   useEffect(() => {
     const scene = sceneRef.current;
+    const board = greenBoardRef.current;
     if (!scene) return;
+
     if (customBgTexRef.current) {
       customBgTexRef.current.dispose();
       customBgTexRef.current = null;
@@ -1338,61 +1427,116 @@ export function Mocap3DStage({
       bgVideoElRef.current.src = "";
       bgVideoElRef.current = null;
     }
-
-    if (greenScreen) {
-      scene.background = new THREE.Color("#00b140");
-      scene.fog = null;
-      for (const obj of stageSceneryRef.current) obj.visible = false;
-      return;
+    if (screenTexRef.current) {
+      screenTexRef.current.dispose();
+      screenTexRef.current = null;
+    }
+    if (screenVideoElRef.current) {
+      screenVideoElRef.current.pause();
+      screenVideoElRef.current.src = "";
+      screenVideoElRef.current = null;
     }
 
-    scene.fog = defaultFogRef.current;
-    for (const obj of stageSceneryRef.current) obj.visible = true;
-
-    if (!customBgUrl) {
-      scene.background = defaultBgRef.current;
-      return;
-    }
-
-    let cancelled = false;
-    if (customBgKind === "video") {
-      const vid = document.createElement("video");
-      vid.src = customBgUrl;
-      vid.loop = true;
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.crossOrigin = "anonymous";
-      bgVideoElRef.current = vid;
-      const vtex = new THREE.VideoTexture(vid);
-      vtex.colorSpace = THREE.SRGBColorSpace;
-      vtex.minFilter = THREE.LinearFilter;
-      vtex.magFilter = THREE.LinearFilter;
-      customBgTexRef.current = vtex;
-      scene.background = vtex;
-      vid.play().catch(() => {
-        // Autoplay may wait for gesture
+    const loadTex = (
+      url: string,
+      kind: "image" | "video",
+      onTex: (tex: THREE.Texture, vid?: HTMLVideoElement) => void,
+    ): (() => void) => {
+      let cancelled = false;
+      if (kind === "video") {
+        const vid = document.createElement("video");
+        vid.src = url;
+        vid.loop = true;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.crossOrigin = "anonymous";
+        const vtex = new THREE.VideoTexture(vid);
+        vtex.colorSpace = THREE.SRGBColorSpace;
+        vtex.minFilter = THREE.LinearFilter;
+        vtex.magFilter = THREE.LinearFilter;
+        onTex(vtex, vid);
+        vid.play().catch(() => {});
+        return () => {
+          cancelled = true;
+          vid.pause();
+          vid.src = "";
+        };
+      }
+      const loader = new THREE.TextureLoader();
+      loader.load(url, (tex) => {
+        if (cancelled) {
+          tex.dispose();
+          return;
+        }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        onTex(tex);
       });
       return () => {
         cancelled = true;
-        vid.pause();
-        vid.src = "";
       };
+    };
+
+    const cleanups: Array<() => void> = [];
+
+    if (greenScreenMode === "full") {
+      if (board) board.group.visible = false;
+      scene.fog = null;
+      for (const obj of stageSceneryRef.current) obj.visible = false;
+      if (screenMediaUrl) {
+        cleanups.push(
+          loadTex(screenMediaUrl, screenMediaKind, (tex, vid) => {
+            screenTexRef.current = tex;
+            if (vid) screenVideoElRef.current = vid;
+            scene.background = tex;
+          }),
+        );
+      } else {
+        scene.background = new THREE.Color("#00b140");
+      }
+      return () => cleanups.forEach((fn) => fn());
     }
 
-    const loader = new THREE.TextureLoader();
-    loader.load(customBgUrl, (tex) => {
-      if (cancelled) {
-        tex.dispose();
-        return;
+    // Standard stage room visible (both for "off" and "board" mode!)
+    scene.fog = defaultFogRef.current;
+    for (const obj of stageSceneryRef.current) obj.visible = true;
+
+    if (customBgUrl) {
+      cleanups.push(
+        loadTex(customBgUrl, customBgKind, (tex, vid) => {
+          customBgTexRef.current = tex;
+          if (vid) bgVideoElRef.current = vid;
+          scene.background = tex;
+        }),
+      );
+    } else {
+      scene.background = defaultBgRef.current;
+    }
+
+    if (board) {
+      if (greenScreenMode === "board") {
+        board.group.visible = true;
+        if (screenMediaUrl) {
+          board.screenMat.color.set("#ffffff");
+          cleanups.push(
+            loadTex(screenMediaUrl, screenMediaKind, (tex, vid) => {
+              screenTexRef.current = tex;
+              if (vid) screenVideoElRef.current = vid;
+              board.screenMat.map = tex;
+              board.screenMat.needsUpdate = true;
+            }),
+          );
+        } else {
+          board.screenMat.map = null;
+          board.screenMat.color.set("#00b140");
+          board.screenMat.needsUpdate = true;
+        }
+      } else {
+        board.group.visible = false;
       }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      customBgTexRef.current = tex;
-      scene.background = tex;
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [customBgUrl, customBgKind, greenScreen, variant, directorLook, stageSet]);
+    }
+
+    return () => cleanups.forEach((fn) => fn());
+  }, [greenScreenMode, screenMediaUrl, screenMediaKind, customBgUrl, customBgKind, variant, directorLook, stageSet]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#0e1017]">

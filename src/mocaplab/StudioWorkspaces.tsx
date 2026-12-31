@@ -44,6 +44,7 @@ import {
   type DemoMood,
 } from "./livePerformance";
 import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
+import { DirectorTimelineDock } from "./DirectorTimelineDock";
 import { Mocap3DStage, type Director3DActorSpec, type DirectorCameraId } from "./Mocap3DStage";
 import { Style2DPuppet, type Director2DActorSpec } from "./Style2DPuppet";
 import type { ActorForm } from "./sculptedRig";
@@ -236,6 +237,10 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const customBgKind = useStudioDirector((s) => s.customBgKind);
   const customBgName = useStudioDirector((s) => s.customBgName);
   const greenScreen = useStudioDirector((s) => s.greenScreen);
+  const greenScreenMode = useStudioDirector((s) => s.greenScreenMode);
+  const screenMediaUrl = useStudioDirector((s) => s.screenMediaUrl);
+  const screenMediaKind = useStudioDirector((s) => s.screenMediaKind);
+  const screenMediaName = useStudioDirector((s) => s.screenMediaName);
   const stageProps = useStudioDirector((s) => s.stageProps);
   const stageAnimals = useStudioDirector((s) => s.stageAnimals);
   const directorLook = useStudioDirector((s) => s.directorLook);
@@ -249,7 +254,8 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const setActiveActorSlot = useStudioDirector((s) => s.setActiveActorSlot);
   const setActiveActorAction = useStudioDirector((s) => s.setActiveActorAction);
   const resetActorPositions = useStudioDirector((s) => s.resetActorPositions);
-  const setGreenScreen = useStudioDirector((s) => s.setGreenScreen);
+  const setGreenScreenMode = useStudioDirector((s) => s.setGreenScreenMode);
+  const setScreenMedia = useStudioDirector((s) => s.setScreenMedia);
   const setCustomBg = useStudioDirector((s) => s.setCustomBg);
   const setDirectorLook = useStudioDirector((s) => s.setDirectorLook);
   const setSteppedFps = useStudioDirector((s) => s.setSteppedFps);
@@ -263,6 +269,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const activeActor = directorCast.find((a) => a.slotId === activeActorSlotId) ?? directorCast[0];
 
   const [dockOpen, setDockOpen] = useState(true);
+  const [timelineOpen, setTimelineOpen] = useState(true);
   const [showCameraPip, setShowCameraPip] = useState(true);
   const [largePip, setLargePip] = useState(false);
   const [showTrackingMesh, setShowTrackingMesh] = useState(true);
@@ -276,6 +283,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const bgMediaInputRef = useRef<HTMLInputElement | null>(null);
+  const screenMediaInputRef = useRef<HTMLInputElement | null>(null);
   const activeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -572,6 +580,20 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
           e.target.value = "";
         }}
       />
+      <input
+        ref={screenMediaInputRef}
+        type="file"
+        accept="image/*,video/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) {
+            const isVid = f.type.startsWith("video/");
+            setScreenMedia(URL.createObjectURL(f), f.name, isVid ? "video" : "image");
+          }
+          e.target.value = "";
+        }}
+      />
 
       {/* Top Production Bar (clean wrap on narrower laptops, zero button overlap) */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d1017] px-3 py-1.5">
@@ -654,42 +676,82 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
             <Video className="h-3.5 w-3.5" /> Mocap Video
           </button>
 
-          <button
-            type="button"
-            onClick={() => setGreenScreen(!greenScreen)}
-            className={cn(
-              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition",
-              greenScreen
-                ? "border-emerald-400 bg-emerald-500 text-slate-950"
-                : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20",
+          {/* Two Green Screen Modes (Full Green | Green Board | Off) + Direct Upload to Green Screen */}
+          <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-emerald-500/35 bg-emerald-500/[0.08] p-0.5">
+            {(
+              [
+                { id: "off" as const, label: "Room Set" },
+                { id: "full" as const, label: "Full Green" },
+                { id: "board" as const, label: "Green Board" },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setGreenScreenMode(opt.id)}
+                className={cn(
+                  "whitespace-nowrap rounded px-2 py-1 text-[11px] font-semibold transition cursor-pointer",
+                  greenScreenMode === opt.id
+                    ? opt.id === "off"
+                      ? "bg-white/15 text-white"
+                      : "bg-emerald-500 text-slate-950 font-bold"
+                    : "text-emerald-200/80 hover:text-white",
+                )}
+                title={
+                  opt.id === "full"
+                    ? "Full-frame green chroma backdrop behind characters"
+                    : opt.id === "board"
+                      ? "Physical 3D Green Screen Board stand behind cast"
+                      : "Normal 3D room set"
+                }
+              >
+                {opt.label}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => screenMediaInputRef.current?.click()}
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded bg-sky-400 px-2 py-1 text-[11px] font-bold text-slate-950 hover:bg-sky-300 cursor-pointer ml-0.5"
+              title="Upload image or explainer video directly onto the Green Screen / Board"
+            >
+              <Upload className="h-3 w-3" /> {screenMediaUrl ? "Replace Screen" : "Upload to Screen"}
+            </button>
+
+            {screenMediaUrl && (
+              <button
+                type="button"
+                onClick={() => setScreenMedia(null)}
+                className="rounded px-1.5 py-1 text-[10px] font-semibold text-rose-300 hover:bg-black/30 cursor-pointer"
+                title={`Reset screen media (${screenMediaName}) back to pure Green`}
+              >
+                Reset
+              </button>
             )}
-            title="Pure Green Screen chroma backdrop so you can overlay anywhere"
-          >
-            <Sparkles className="h-3.5 w-3.5" /> Green Screen
-          </button>
+          </div>
 
           <button
             type="button"
             onClick={() => bgMediaInputRef.current?.click()}
             className={cn(
-              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
-              customBgUrl && !greenScreen
-                ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[11px] font-medium transition cursor-pointer",
+              customBgUrl && greenScreenMode !== "full"
+                ? "border-amber-400/60 bg-amber-500/20 text-amber-200"
                 : "border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/10",
             )}
-            title="Add explainer video or image behind characters so they explain over it"
+            title="Set custom room backdrop photo or video"
           >
-            <ImageIcon className="h-3.5 w-3.5" /> {customBgUrl ? "Change Explainer BG" : "BG Image / Video"}
+            <ImageIcon className="h-3.5 w-3.5" /> Room BG
           </button>
 
           {customBgUrl && (
             <button
               type="button"
               onClick={() => setCustomBg(null)}
-              className="rounded-md border border-white/15 bg-black/40 px-2 py-1 text-[10px] text-rose-300 hover:text-rose-200"
+              className="rounded-md border border-white/15 bg-black/40 px-2 py-1 text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer"
               title={`Remove ${customBgName}`}
             >
-              Clear BG
+              Clear
             </button>
           )}
 
@@ -777,6 +839,9 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               customBgUrl={customBgUrl}
               customBgKind={customBgKind}
               greenScreen={greenScreen}
+              greenScreenMode={greenScreenMode}
+              screenMediaUrl={screenMediaUrl}
+              screenMediaKind={screenMediaKind}
               onCanvasReady={handleCanvasReady}
             />
           ) : (
@@ -788,6 +853,9 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               customBgUrl={customBgUrl}
               customBgKind={customBgKind}
               greenScreen={greenScreen}
+              greenScreenMode={greenScreenMode}
+              screenMediaUrl={screenMediaUrl}
+              screenMediaKind={screenMediaKind}
               stageProps={stageProps}
               stageAnimals={stageAnimals}
               bodyFraming={bodyFraming}
@@ -894,17 +962,43 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
         </div>
         </div>
 
-        {/* Collapsible Director Control Dock (Clean flex footer so it NEVER covers characters' feet!) */}
-        <div className="flex shrink-0 flex-col items-center border-t border-white/10 bg-[#0b0e16] px-3 py-1.5">
-          <button
-            type="button"
-            onClick={() => setDockOpen((o) => !o)}
-            className="flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/5 hover:text-white"
-            title="Hide/Show Controls (H)"
-          >
-            {dockOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
-            {dockOpen ? "Hide Director Controls" : "Show Director Controls"}
-          </button>
+        {/* Collapsible Character Action Timeline & Director Control Dock */}
+        <div className="flex shrink-0 flex-col items-center gap-1.5 border-t border-white/10 bg-[#0b0e16] px-3 py-1.5">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTimelineOpen((o) => !o)}
+              className={cn(
+                "flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-semibold cursor-pointer",
+                timelineOpen
+                  ? "bg-indigo-500/20 text-indigo-200 border border-indigo-400/35"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white",
+              )}
+            >
+              {timelineOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+              {timelineOpen ? "Hide Action Timeline" : "Show Action Timeline"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDockOpen((o) => !o)}
+              className="flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/5 hover:text-white cursor-pointer"
+              title="Hide/Show Controls (H)"
+            >
+              {dockOpen ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+              {dockOpen ? "Hide Director Controls" : "Show Director Controls"}
+            </button>
+          </div>
+
+          {timelineOpen && (
+            <DirectorTimelineDock
+              actors={directorCast.map((a) => ({
+                slotId: a.slotId,
+                name: a.name,
+                color: a.palette.outfitMain,
+                currentAction: a.action,
+              }))}
+            />
+          )}
 
           {dockOpen && (
           <div className="mt-1 flex max-w-[min(1260px,98vw)] flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5 pb-1">
@@ -1667,6 +1761,9 @@ export function SetDesignerWorkspace({
   const setAppMode = useStore((s) => s.setMode);
   const stageSet = useStudioDirector((s) => s.stageSet);
   const greenScreen = useStudioDirector((s) => s.greenScreen);
+  const greenScreenMode = useStudioDirector((s) => s.greenScreenMode);
+  const screenMediaUrl = useStudioDirector((s) => s.screenMediaUrl);
+  const screenMediaKind = useStudioDirector((s) => s.screenMediaKind);
   const customBgUrl = useStudioDirector((s) => s.customBgUrl);
   const customBgKind = useStudioDirector((s) => s.customBgKind);
   const customBgName = useStudioDirector((s) => s.customBgName);
@@ -1677,7 +1774,7 @@ export function SetDesignerWorkspace({
   const directorLook = useStudioDirector((s) => s.directorLook);
 
   const setStageSet = useStudioDirector((s) => s.setStageSet);
-  const setGreenScreen = useStudioDirector((s) => s.setGreenScreen);
+  const setGreenScreenMode = useStudioDirector((s) => s.setGreenScreenMode);
   const setCustomBg = useStudioDirector((s) => s.setCustomBg);
   const addProp = useStudioDirector((s) => s.addProp);
   const updatePropSlot = useStudioDirector((s) => s.updatePropSlot);
@@ -1779,15 +1876,27 @@ export function SetDesignerWorkspace({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setGreenScreen(!greenScreen)}
+                onClick={() => setGreenScreenMode(greenScreenMode === "full" ? "off" : "full")}
                 className={cn(
                   "rounded border px-2 py-0.5 text-[10px] font-semibold",
-                  greenScreen
+                  greenScreenMode === "full"
                     ? "border-emerald-400 bg-emerald-500 text-slate-950"
                     : "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
                 )}
               >
-                Green Screen
+                Full Green
+              </button>
+              <button
+                type="button"
+                onClick={() => setGreenScreenMode(greenScreenMode === "board" ? "off" : "board")}
+                className={cn(
+                  "rounded border px-2 py-0.5 text-[10px] font-semibold",
+                  greenScreenMode === "board"
+                    ? "border-emerald-400 bg-emerald-500 text-slate-950"
+                    : "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
+                )}
+              >
+                Green Board
               </button>
               <button
                 type="button"
@@ -1991,6 +2100,9 @@ export function SetDesignerWorkspace({
               customBgUrl={customBgUrl}
               customBgKind={customBgKind}
               greenScreen={greenScreen}
+              greenScreenMode={greenScreenMode}
+              screenMediaUrl={screenMediaUrl}
+              screenMediaKind={screenMediaKind}
             />
           ) : (
             <Style2DPuppet
@@ -2000,6 +2112,9 @@ export function SetDesignerWorkspace({
               customBgUrl={customBgUrl}
               customBgKind={customBgKind}
               greenScreen={greenScreen}
+              greenScreenMode={greenScreenMode}
+              screenMediaUrl={screenMediaUrl}
+              screenMediaKind={screenMediaKind}
               stageProps={stageProps}
               stageAnimals={stageAnimals}
               bodyFraming="full"

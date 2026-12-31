@@ -2,7 +2,13 @@ import { useEffect, useRef } from "react";
 import { bsVal, livePerf, useMocapLab } from "./livePerformance";
 import type { SculptedActorPalette } from "./sculptedRig";
 import type { ActionPreset, StageCastItem, StagePropItem, StageSetId } from "./stageExtras";
-import { liveStageMove } from "./studioDirectorStore";
+import {
+  liveDirectorTimeline,
+  liveStageMove,
+  resolveClipActionAtTime,
+  useStudioDirector,
+  type GreenScreenMode,
+} from "./studioDirectorStore";
 
 /* -------------------------------------------------------------------------- */
 /* Option 3 — Live-Puppet 2D Comedy & Storytime Studio (Pro Multi-Cast)       */
@@ -36,6 +42,9 @@ export interface Style2DPuppetProps {
   customBgUrl?: string | null;
   customBgKind?: "image" | "video";
   greenScreen?: boolean;
+  greenScreenMode?: GreenScreenMode;
+  screenMediaUrl?: string | null;
+  screenMediaKind?: "image" | "video";
   stageProps?: StagePropItem[];
   stageAnimals?: StageCastItem[];
   bodyFraming?: "half" | "full";
@@ -84,34 +93,54 @@ function draw2DBackground(
   stageSet: StageSetId,
   bgImg: HTMLImageElement | null,
   bgVideo: HTMLVideoElement | null,
-  greenScreen: boolean,
+  greenScreenMode: GreenScreenMode,
+  screenImg: HTMLImageElement | null,
+  screenVideo: HTMLVideoElement | null,
   t: number,
 ) {
-  if (greenScreen) {
+  const paintMediaCover = (
+    media: HTMLImageElement | HTMLVideoElement,
+    mw: number,
+    mh: number,
+    x: number,
+    y: number,
+    bw: number,
+    bh: number,
+  ) => {
+    const sc = Math.max(bw / mw, bh / mh);
+    const dw = mw * sc;
+    const dh = mh * sc;
+    ctx.drawImage(media, x + (bw - dw) * 0.5, y + (bh - dh) * 0.5, dw, dh);
+  };
+
+  if (greenScreenMode === "full") {
+    if (screenVideo && screenVideo.readyState >= 2 && screenVideo.videoWidth > 0) {
+      paintMediaCover(screenVideo, screenVideo.videoWidth, screenVideo.videoHeight, 0, 0, w, h);
+      return;
+    }
+    if (screenImg && screenImg.complete && screenImg.naturalWidth > 0) {
+      paintMediaCover(screenImg, screenImg.naturalWidth, screenImg.naturalHeight, 0, 0, w, h);
+      return;
+    }
     ctx.fillStyle = "#00b140";
     ctx.fillRect(0, 0, w, h);
     return;
   }
 
+  let drewBg = false;
   if (bgVideo && bgVideo.readyState >= 2 && bgVideo.videoWidth > 0) {
-    const sc = Math.max(w / bgVideo.videoWidth, h / bgVideo.videoHeight);
-    const dw = bgVideo.videoWidth * sc;
-    const dh = bgVideo.videoHeight * sc;
-    ctx.drawImage(bgVideo, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+    paintMediaCover(bgVideo, bgVideo.videoWidth, bgVideo.videoHeight, 0, 0, w, h);
     ctx.fillStyle = "rgba(10,12,20,0.16)";
     ctx.fillRect(0, 0, w, h);
-    return;
-  }
-
-  if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-    const sc = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
-    const dw = bgImg.naturalWidth * sc;
-    const dh = bgImg.naturalHeight * sc;
-    ctx.drawImage(bgImg, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+    drewBg = true;
+  } else if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
+    paintMediaCover(bgImg, bgImg.naturalWidth, bgImg.naturalHeight, 0, 0, w, h);
     ctx.fillStyle = "rgba(10,12,20,0.22)";
     ctx.fillRect(0, 0, w, h);
-    return;
+    drewBg = true;
   }
+
+  if (!drewBg) {
 
   const palettes: Record<StageSetId, [string, string, string, string]> = {
     studio: ["#1c1f2b", "#25293b", "#161822", "rgba(251, 191, 36, 0.22)"],
@@ -189,6 +218,39 @@ function draw2DBackground(
       ctx.lineTo(x, h);
       ctx.stroke();
     }
+  }
+  }
+
+  // Physical Green Screen Board behind 2D puppets when greenScreenMode === "board"
+  if (greenScreenMode === "board") {
+    const bw = Math.min(w * 0.66, 520 * scale);
+    const bh = bw * (9 / 16);
+    const bx = (w - bw) * 0.5;
+    const by = h * 0.14;
+    ctx.save();
+    ctx.fillStyle = "#141822";
+    ctx.fillRect(bx + 24, by + bh, 12, h * 0.8 - (by + bh));
+    ctx.fillRect(bx + bw - 36, by + bh, 12, h * 0.8 - (by + bh));
+    ctx.fillStyle = "#111827";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(bx - 10, by - 10, bw + 20, bh + 20, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.rect(bx, by, bw, bh);
+    ctx.clip();
+    if (screenVideo && screenVideo.readyState >= 2 && screenVideo.videoWidth > 0) {
+      paintMediaCover(screenVideo, screenVideo.videoWidth, screenVideo.videoHeight, bx, by, bw, bh);
+    } else if (screenImg && screenImg.complete && screenImg.naturalWidth > 0) {
+      paintMediaCover(screenImg, screenImg.naturalWidth, screenImg.naturalHeight, bx, by, bw, bh);
+    } else {
+      ctx.fillStyle = "#00b140";
+      ctx.fillRect(bx, by, bw, bh);
+    }
+    ctx.restore();
   }
 }
 
@@ -435,6 +497,9 @@ export function Style2DPuppet({
   customBgUrl = null,
   customBgKind = "image",
   greenScreen = false,
+  greenScreenMode = greenScreen ? "full" : "off",
+  screenMediaUrl = null,
+  screenMediaKind = "image",
   stageProps = [],
   stageAnimals = [],
   bodyFraming = "half",
@@ -442,8 +507,10 @@ export function Style2DPuppet({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
   const bgVideoRef = useRef<HTMLVideoElement | null>(null);
-  const greenScreenRef = useRef(greenScreen);
-  greenScreenRef.current = greenScreen;
+  const screenImgRef = useRef<HTMLImageElement | null>(null);
+  const screenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const greenModeRef = useRef<GreenScreenMode>(greenScreenMode);
+  greenModeRef.current = greenScreenMode;
   const customObjImgsRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   const propsRef = useRef({
@@ -493,6 +560,35 @@ export function Style2DPuppet({
     img.src = customBgUrl;
     bgImgRef.current = img;
   }, [customBgUrl, customBgKind]);
+
+  useEffect(() => {
+    if (screenVideoRef.current) {
+      screenVideoRef.current.pause();
+      screenVideoRef.current.src = "";
+      screenVideoRef.current = null;
+    }
+    if (!screenMediaUrl) {
+      screenImgRef.current = null;
+      return;
+    }
+    if (screenMediaKind === "video") {
+      screenImgRef.current = null;
+      const vid = document.createElement("video");
+      vid.src = screenMediaUrl;
+      vid.loop = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      screenVideoRef.current = vid;
+      vid.play().catch(() => {});
+      return () => {
+        vid.pause();
+        vid.src = "";
+      };
+    }
+    const img = new Image();
+    img.src = screenMediaUrl;
+    screenImgRef.current = img;
+  }, [screenMediaUrl, screenMediaKind]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1437,7 +1533,7 @@ export function Style2DPuppet({
       spring.rHandX += (108 + livePerf.rHandX * 92 - spring.rHandX) * k;
       spring.rHandY += (74 - livePerf.rHandY * 118 - spring.rHandY) * k;
 
-      // 1. Background Set, Green Screen, or Custom Uploaded Image/Video
+      // 1. Background Set, Green Screen Full/Board, or Uploaded Image/Video
       draw2DBackground(
         ctx,
         w,
@@ -1446,9 +1542,31 @@ export function Style2DPuppet({
         curSet,
         bgImgRef.current,
         bgVideoRef.current,
-        greenScreenRef.current,
+        greenModeRef.current,
+        screenImgRef.current,
+        screenVideoRef.current,
         livePerf.time,
       );
+
+      // Advance timeline if Live 2D is active & playing
+      const stDir = useStudioDirector.getState();
+      const tlActive = stDir.timelinePlaying || stDir.timelineFollowsPlayhead;
+      if (liveDirectorTimeline.playing) {
+        liveDirectorTimeline.time += dt;
+        const dur = Math.max(2, liveDirectorTimeline.duration);
+        if (liveDirectorTimeline.time >= dur) {
+          if (liveDirectorTimeline.loop) {
+            liveDirectorTimeline.time = 0;
+          } else {
+            liveDirectorTimeline.time = dur;
+            liveDirectorTimeline.playing = false;
+            stDir.setTimelinePlaying(false);
+          }
+        }
+        if (Math.floor((liveDirectorTimeline.time - dt) * 15) !== Math.floor(liveDirectorTimeline.time * 15)) {
+          useStudioDirector.setState({ timelineTime: liveDirectorTimeline.time });
+        }
+      }
 
       // 2. Background Props
       const propCounts: Record<string, number> = { left: 0, center: 0, right: 0 };
@@ -1490,10 +1608,17 @@ export function Style2DPuppet({
             rt.isWalking = false;
           }
 
-          const effectiveAction: ActionPreset = isActive && rt.isWalking ? "walk" : actor.action;
+          const clipAction = resolveClipActionAtTime(
+            actor.slotId,
+            liveDirectorTimeline.time,
+            stDir.actionClips,
+            actor.action,
+            tlActive,
+          );
+          const effectiveAction: ActionPreset = isActive && rt.isWalking ? "walk" : clipAction;
           const cx = w * 0.5 + rt.x * (w * 0.24);
           const depthScale = 1 + rt.z * 0.14;
-          drawPuppet(cx, cy + rt.z * 18, pScale * depthScale, actor.palette, isActive, effectiveAction, ex, fx, isFull, livePerf.time);
+          drawPuppet(cx, cy + rt.z * 18, pScale * depthScale, actor.palette, isActive, effectiveAction, ex, fx, isFull, tlActive ? liveDirectorTimeline.time : livePerf.time);
         }
       } else {
         drawPuppet(w * 0.5, h * 0.65, baseScale, DEFAULT_PALETTE, true, "live", ex, fx, false, livePerf.time);
