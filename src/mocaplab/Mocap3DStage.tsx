@@ -57,8 +57,12 @@ export interface Mocap3DStageProps {
   directorCast?: Director3DActorSpec[];
   /** Which slotId in directorCast is currently driven by live webcam & WASD keys */
   activeSlotId?: string;
-  /** Optional custom uploaded photo backdrop URL */
+  /** Optional custom uploaded photo/video backdrop URL */
   customBgUrl?: string | null;
+  /** Backdrop media type ('image' or 'video') */
+  customBgKind?: "image" | "video";
+  /** Pure broadcast green screen (#00b140 chroma key) overriding set/floor */
+  greenScreen?: boolean;
   /** Increment to exit free 360° orbit and reset to active preset camera */
   camResetToken?: number;
   /** Optional ref callback so the studio can record this exact WebGL canvas */
@@ -215,6 +219,8 @@ export function Mocap3DStage({
   directorCast,
   activeSlotId,
   customBgUrl = null,
+  customBgKind = "image",
+  greenScreen = false,
   camResetToken = 0,
   onCanvasReady,
 }: Mocap3DStageProps) {
@@ -270,6 +276,9 @@ export function Mocap3DStage({
   const sceneRef = useRef<THREE.Scene | null>(null);
   const defaultBgRef = useRef<THREE.Texture | null>(null);
   const customBgTexRef = useRef<THREE.Texture | null>(null);
+  const bgVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const defaultFogRef = useRef<THREE.FogExp2 | null>(null);
+  const stageSceneryRef = useRef<THREE.Object3D[]>([]);
   const extrasGroupRef = useRef<THREE.Group | null>(null);
   const extrasHandlesRef = useRef<AnimatedStageExtra[]>([]);
   const customCastGroupRef = useRef<THREE.Group | null>(null);
@@ -401,6 +410,7 @@ export function Mocap3DStage({
       stageSet === "park" ? "#1d3d2f" : variant === "toon25d" ? "#1d0f1a" : "#11131c",
       variant === "directorLot" ? 0.075 : 0.055,
     );
+    defaultFogRef.current = scene.fog;
 
     // Mandatory studio environment map for metallic/eye reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -469,6 +479,7 @@ export function Mocap3DStage({
     floor.receiveShadow = true;
     scene.add(floor);
     stageDisposables.push(floorGeo, floorMat);
+    stageSceneryRef.current = [floor];
 
     // Subtle ground stride markers visible when character walks or runs
     const walkMarkers = new THREE.Group();
@@ -577,6 +588,7 @@ export function Mocap3DStage({
         lamp.position.set(0, 2.35, 0.06);
         stand.add(lamp);
         scene.add(stand);
+        stageSceneryRef.current.push(stand);
       }
     }
 
@@ -1149,6 +1161,13 @@ export function Mocap3DStage({
         customBgTexRef.current.dispose();
         customBgTexRef.current = null;
       }
+      if (bgVideoElRef.current) {
+        bgVideoElRef.current.pause();
+        bgVideoElRef.current.src = "";
+        bgVideoElRef.current = null;
+      }
+      defaultFogRef.current = null;
+      stageSceneryRef.current = [];
       sceneRef.current = null;
       defaultBgRef.current = null;
       mainActor.dispose();
@@ -1306,7 +1325,7 @@ export function Mocap3DStage({
     }
   }, [stageProps, stageCast, variant, directorLook, stageSet]);
 
-  // Dynamically swap custom uploaded background photo without restarting WebGL
+  // Dynamically swap green screen or custom uploaded photo/video backdrop without restarting WebGL
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -1314,11 +1333,52 @@ export function Mocap3DStage({
       customBgTexRef.current.dispose();
       customBgTexRef.current = null;
     }
+    if (bgVideoElRef.current) {
+      bgVideoElRef.current.pause();
+      bgVideoElRef.current.src = "";
+      bgVideoElRef.current = null;
+    }
+
+    if (greenScreen) {
+      scene.background = new THREE.Color("#00b140");
+      scene.fog = null;
+      for (const obj of stageSceneryRef.current) obj.visible = false;
+      return;
+    }
+
+    scene.fog = defaultFogRef.current;
+    for (const obj of stageSceneryRef.current) obj.visible = true;
+
     if (!customBgUrl) {
       scene.background = defaultBgRef.current;
       return;
     }
+
     let cancelled = false;
+    if (customBgKind === "video") {
+      const vid = document.createElement("video");
+      vid.src = customBgUrl;
+      vid.loop = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.crossOrigin = "anonymous";
+      bgVideoElRef.current = vid;
+      const vtex = new THREE.VideoTexture(vid);
+      vtex.colorSpace = THREE.SRGBColorSpace;
+      vtex.minFilter = THREE.LinearFilter;
+      vtex.magFilter = THREE.LinearFilter;
+      customBgTexRef.current = vtex;
+      scene.background = vtex;
+      vid.play().catch(() => {
+        // Autoplay may wait for gesture
+      });
+      return () => {
+        cancelled = true;
+        vid.pause();
+        vid.src = "";
+      };
+    }
+
     const loader = new THREE.TextureLoader();
     loader.load(customBgUrl, (tex) => {
       if (cancelled) {
@@ -1332,7 +1392,7 @@ export function Mocap3DStage({
     return () => {
       cancelled = true;
     };
-  }, [customBgUrl, variant, directorLook, stageSet]);
+  }, [customBgUrl, customBgKind, greenScreen, variant, directorLook, stageSet]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#0e1017]">

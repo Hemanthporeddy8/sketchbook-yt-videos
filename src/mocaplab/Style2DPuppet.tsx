@@ -31,9 +31,11 @@ export interface Style2DPuppetProps {
   /** Optional multi-character custom cast from Studio Director */
   directorCast?: Director2DActorSpec[];
   activeSlotId?: string;
-  /** Stage set background & custom uploaded image */
+  /** Stage set background & custom uploaded image/video + green screen */
   stageSet?: StageSetId;
   customBgUrl?: string | null;
+  customBgKind?: "image" | "video";
+  greenScreen?: boolean;
   stageProps?: StagePropItem[];
   stageAnimals?: StageCastItem[];
   bodyFraming?: "half" | "full";
@@ -81,8 +83,26 @@ function draw2DBackground(
   scale: number,
   stageSet: StageSetId,
   bgImg: HTMLImageElement | null,
+  bgVideo: HTMLVideoElement | null,
+  greenScreen: boolean,
   t: number,
 ) {
+  if (greenScreen) {
+    ctx.fillStyle = "#00b140";
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
+  if (bgVideo && bgVideo.readyState >= 2 && bgVideo.videoWidth > 0) {
+    const sc = Math.max(w / bgVideo.videoWidth, h / bgVideo.videoHeight);
+    const dw = bgVideo.videoWidth * sc;
+    const dh = bgVideo.videoHeight * sc;
+    ctx.drawImage(bgVideo, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+    ctx.fillStyle = "rgba(10,12,20,0.16)";
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
   if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
     const sc = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
     const dw = bgImg.naturalWidth * sc;
@@ -413,12 +433,17 @@ export function Style2DPuppet({
   activeSlotId,
   stageSet = "studio",
   customBgUrl = null,
+  customBgKind = "image",
+  greenScreen = false,
   stageProps = [],
   stageAnimals = [],
   bodyFraming = "half",
 }: Style2DPuppetProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
+  const bgVideoRef = useRef<HTMLVideoElement | null>(null);
+  const greenScreenRef = useRef(greenScreen);
+  greenScreenRef.current = greenScreen;
   const customObjImgsRef = useRef<Map<string, HTMLImageElement>>(new Map());
 
   const propsRef = useRef({
@@ -441,14 +466,33 @@ export function Style2DPuppet({
   };
 
   useEffect(() => {
+    if (bgVideoRef.current) {
+      bgVideoRef.current.pause();
+      bgVideoRef.current.src = "";
+      bgVideoRef.current = null;
+    }
     if (!customBgUrl) {
       bgImgRef.current = null;
       return;
     }
+    if (customBgKind === "video") {
+      bgImgRef.current = null;
+      const vid = document.createElement("video");
+      vid.src = customBgUrl;
+      vid.loop = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      bgVideoRef.current = vid;
+      vid.play().catch(() => {});
+      return () => {
+        vid.pause();
+        vid.src = "";
+      };
+    }
     const img = new Image();
     img.src = customBgUrl;
     bgImgRef.current = img;
-  }, [customBgUrl]);
+  }, [customBgUrl, customBgKind]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -604,6 +648,85 @@ export function Style2DPuppet({
         lHY = 92;
       } else if (action === "sit") {
         bounceY = 48;
+      } else if (action === "explain" || action === "talk") {
+        lHX = -104 + Math.sin(t * 4.2) * 24;
+        lHY = 78 + Math.cos(t * 3.1) * 18;
+        rHX = 104 - Math.cos(t * 4.2) * 24;
+        rHY = 78 - Math.sin(t * 3.1) * 18;
+      } else if (action === "point") {
+        rHX = 138;
+        rHY = 14 + Math.sin(t * 4) * 8;
+      } else if (action === "namaste") {
+        lHX = -18;
+        lHY = 66;
+        rHX = 18;
+        rHY = 66;
+      } else if (action === "salute") {
+        rHX = 76;
+        rHY = -72;
+      } else if (action === "think") {
+        rHX = 24;
+        rHY = -18;
+      } else if (action === "clap") {
+        const d = Math.abs(Math.sin(t * 10)) * 34;
+        lHX = -14 - d;
+        lHY = 74;
+        rHX = 14 + d;
+        rHY = 74;
+      } else if (action === "thumbsup") {
+        rHX = 112;
+        rHY = 8 + Math.sin(t * 4) * 10;
+      } else if (action === "laugh") {
+        bounceY = -Math.abs(Math.sin(t * 11)) * 12;
+        lHX = -74;
+        lHY = 64;
+        rHX = 74;
+        rHY = 64;
+      } else if (action === "shock") {
+        lHX = -92;
+        lHY = -28;
+        rHX = 92;
+        rHY = -28;
+      } else if (action === "angry") {
+        lHX = -114;
+        lHY = 82;
+        rHX = 114;
+        rHY = 82;
+      } else if (action === "sad") {
+        bounceY = 12;
+        lHX = -78;
+        lHY = 134;
+        rHX = 78;
+        rHY = 134;
+      } else if (action === "bhangra") {
+        const b = t * 7.2;
+        swayX = Math.sin(b) * 18;
+        bounceY = -Math.abs(Math.sin(b)) * 24;
+        lLegSwing = Math.max(0, Math.sin(b)) * 32;
+        rLegSwing = -Math.max(0, -Math.sin(b)) * 32;
+        lHX = -124 + Math.sin(b) * 16;
+        lHY = -68;
+        rHX = 124 - Math.sin(b) * 16;
+        rHY = -68;
+      } else if (action === "march") {
+        const s = Math.sin(t * 6.2);
+        bounceY = -Math.abs(s) * 14;
+        lLegSwing = s * 34;
+        rLegSwing = -s * 34;
+        lHX = -95 - s * 32;
+        lHY = 78;
+        rHX = 95 + s * 32;
+        rHY = 78;
+      } else if (action === "kick") {
+        rLegSwing = Math.max(12, Math.abs(Math.sin(t * 4.5)) * 68);
+        rHX = 118;
+        rHY = 42;
+      } else if (action === "punch") {
+        const p = Math.sin(t * 8.2);
+        rHX = 95 + Math.max(0, -p) * 55;
+        rHY = 56;
+        lHX = -95 - Math.max(0, p) * 55;
+        lHY = 56;
       }
 
       const headX = isActive ? spring.headX : Math.sin(t * 0.9) * 5;
@@ -1314,8 +1437,18 @@ export function Style2DPuppet({
       spring.rHandX += (108 + livePerf.rHandX * 92 - spring.rHandX) * k;
       spring.rHandY += (74 - livePerf.rHandY * 118 - spring.rHandY) * k;
 
-      // 1. Background Set or Custom Uploaded Image
-      draw2DBackground(ctx, w, h, baseScale, curSet, bgImgRef.current, livePerf.time);
+      // 1. Background Set, Green Screen, or Custom Uploaded Image/Video
+      draw2DBackground(
+        ctx,
+        w,
+        h,
+        baseScale,
+        curSet,
+        bgImgRef.current,
+        bgVideoRef.current,
+        greenScreenRef.current,
+        livePerf.time,
+      );
 
       // 2. Background Props
       const propCounts: Record<string, number> = { left: 0, center: 0, right: 0 };

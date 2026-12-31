@@ -1,5 +1,6 @@
 ﻿import * as THREE from "three";
 import { bsVal, type PerformanceFrame } from "./livePerformance";
+import type { ActionPreset } from "./stageExtras";
 
 /* -------------------------------------------------------------------------- */
 /* High-Craft Sculpted 3D Character Rig (Supports PBR Studio & Cel/Toon Ink)  */
@@ -80,7 +81,7 @@ export interface SculptedActorHandle {
     exaggeration: number,
     dt: number,
     partnerMode?: boolean,
-    actionPreset?: "live" | "walk" | "run" | "wave" | "dance" | "jump" | "hero" | "sit",
+    actionPreset?: ActionPreset,
   ) => void;
   dispose: () => void;
 }
@@ -258,10 +259,10 @@ export function buildSculptedActor(
   hips.position.set(0, 0.96, 0);
   root.add(hips);
 
-  const pelvisGeo = track(new THREE.CylinderGeometry(0.24, 0.21, 0.2, 20));
-  pelvisGeo.scale(1.06, 1, 0.78);
+  const pelvisGeo = track(new THREE.CylinderGeometry(0.215, 0.195, 0.19, 20));
+  pelvisGeo.scale(1.04, 1, 0.76);
   const pelvisMesh = new THREE.Mesh(pelvisGeo, outfitAccentMat);
-  pelvisMesh.position.set(0, -0.06, 0);
+  pelvisMesh.position.set(0, -0.095, 0);
   pelvisMesh.castShadow = true;
   pelvisMesh.receiveShadow = true;
   maybeOutline(pelvisMesh, 0.032);
@@ -309,23 +310,31 @@ export function buildSculptedActor(
   torso.position.set(0, 0.0, 0);
   hips.add(torso);
 
-  // Sculpted upper torso lathe silhouette (broad shoulders tapering smoothly to waist)
+  // Sculpted upper torso lathe silhouette (broad shoulders tapering smoothly OVER pelvis hem to prevent z-fighting)
   const torsoPts = [
-    new THREE.Vector2(0.0, -0.06),
-    new THREE.Vector2(0.24, -0.04),
-    new THREE.Vector2(0.27, 0.08),
-    new THREE.Vector2(0.36, 0.26),
+    new THREE.Vector2(0.0, -0.055),
+    new THREE.Vector2(0.265, -0.045),
+    new THREE.Vector2(0.28, 0.08),
+    new THREE.Vector2(0.365, 0.26),
     new THREE.Vector2(0.32, 0.36),
     new THREE.Vector2(0.16, 0.42),
     new THREE.Vector2(0.0, 0.42),
   ];
   const torsoGeo = track(new THREE.LatheGeometry(torsoPts, 28));
-  torsoGeo.scale(1.06, 1.0, 0.72);
+  torsoGeo.scale(1.06, 1.0, 0.74);
   const torsoMesh = new THREE.Mesh(torsoGeo, outfitMainMat);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   maybeOutline(torsoMesh, 0.035);
   torso.add(torsoMesh);
+
+  // Clean belt / hoodie lower hem band over waist seam
+  const hemGeo = track(new THREE.TorusGeometry(0.252, 0.028, 10, 24));
+  hemGeo.scale(1.08, 1.0, 0.78);
+  hemGeo.rotateX(Math.PI / 2);
+  const hemMesh = new THREE.Mesh(hemGeo, outfitAccentMat);
+  hemMesh.position.set(0, -0.038, 0);
+  torso.add(hemMesh);
 
   // Collar / hoodie rim or mythic armor chestplate
   let capeMesh: THREE.Mesh | undefined;
@@ -385,10 +394,10 @@ export function buildSculptedActor(
     maybeOutline(collar, 0.04);
     torso.add(collar);
 
-    // Subtle lapel stripe / zipper accent
-    const zipGeo = track(new THREE.BoxGeometry(0.035, 0.56, 0.03));
+    // Subtle lapel stripe / zipper accent (stopped above hoodie hem)
+    const zipGeo = track(new THREE.BoxGeometry(0.032, 0.42, 0.028));
     const zip = new THREE.Mesh(zipGeo, metalMat);
-    zip.position.set(0, 0.04, 0.24);
+    zip.position.set(0, 0.145, 0.246);
     torso.add(zip);
   }
 
@@ -1174,7 +1183,7 @@ export function buildSculptedActor(
     ex: number,
     dt: number,
     partnerMode = false,
-    actionPreset: "live" | "walk" | "run" | "wave" | "dance" | "jump" | "hero" | "sit" = "live",
+    actionPreset: ActionPreset = "live",
   ) => {
     const t = perf.time;
     const speed = 18;
@@ -1491,7 +1500,167 @@ export function buildSculptedActor(
       targetLKneeX = 1.38;
       targetRHipX = -1.38;
       targetRKneeX = 1.38;
-      // Keep live hands/arms active while sitting so user can gesture at a desk!
+    } else if (actionPreset === "explain") {
+      const g1 = Math.sin(t * 4.2);
+      const g2 = Math.cos(t * 3.1);
+      targetTorsoY = g2 * 0.14;
+      targetTorsoZ = g1 * 0.04;
+      targetLShX = -0.58 + g1 * 0.26;
+      targetLShZ = -0.32 - Math.max(0, g1) * 0.22;
+      targetLElX = -1.05 + g2 * 0.22;
+      targetRShX = -0.68 - g2 * 0.28;
+      targetRShZ = 0.36 + Math.max(0, -g1) * 0.22;
+      targetRElX = -1.12 - g1 * 0.2;
+    } else if (actionPreset === "talk") {
+      const s = Math.sin(t * 5.2);
+      targetTorsoY = Math.sin(t * 2.1) * 0.1;
+      targetRShX = -0.55 + s * 0.24;
+      targetRShZ = 0.26;
+      targetRElX = -1.02 + s * 0.18;
+      targetLShX = -0.25 + Math.cos(t * 3.4) * 0.12;
+      targetLShZ = -0.22;
+      targetLElX = -0.62;
+    } else if (actionPreset === "point") {
+      targetTorsoY = 0.18;
+      targetRShX = -1.48 + Math.sin(t * 3.5) * 0.06;
+      targetRShZ = 0.22;
+      targetRElX = -0.14;
+      targetLShX = -0.18;
+      targetLShZ = -0.22;
+      targetLElX = -0.45;
+    } else if (actionPreset === "namaste") {
+      targetTorsoX = 0.14;
+      targetLShX = -0.65;
+      targetLShZ = 0.28;
+      targetLElX = -1.45;
+      targetRShX = -0.65;
+      targetRShZ = -0.28;
+      targetRElX = -1.45;
+    } else if (actionPreset === "salute") {
+      targetTorsoX = -0.04;
+      targetRShX = -1.05;
+      targetRShZ = 0.65;
+      targetRElX = -1.78;
+      targetLShX = -0.1;
+      targetLShZ = -0.18;
+      targetLElX = -0.18;
+    } else if (actionPreset === "think") {
+      targetTorsoX = 0.06;
+      targetTorsoZ = -0.06;
+      targetRShX = -0.95;
+      targetRShZ = 0.24;
+      targetRElX = -1.72;
+      targetLShX = -0.22;
+      targetLShZ = -0.28;
+      targetLElX = -0.92;
+    } else if (actionPreset === "clap") {
+      const c = Math.sin(t * 11.5);
+      targetHipY = 0.95 + Math.abs(c) * 0.025;
+      targetLShX = -0.85;
+      targetLShZ = 0.22 + c * 0.26;
+      targetLElX = -1.05;
+      targetRShX = -0.85;
+      targetRShZ = -0.22 - c * 0.26;
+      targetRElX = -1.05;
+    } else if (actionPreset === "thumbsup") {
+      targetTorsoZ = -0.06;
+      targetRShX = -1.18 + Math.sin(t * 3.5) * 0.08;
+      targetRShZ = 0.34;
+      targetRElX = -0.88;
+      targetLShX = -0.24;
+      targetLShZ = -0.24;
+      targetLElX = -0.52;
+    } else if (actionPreset === "laugh") {
+      const b = Math.sin(t * 12);
+      targetHipY = 0.94 + Math.abs(b) * 0.04;
+      targetTorsoX = -0.14 + b * 0.05;
+      targetLShX = -0.45;
+      targetLShZ = -0.32;
+      targetLElX = -1.28;
+      targetRShX = -0.45;
+      targetRShZ = 0.32;
+      targetRElX = -1.28;
+    } else if (actionPreset === "shock") {
+      targetHipY = 0.98 + Math.sin(t * 8) * 0.015;
+      targetTorsoX = -0.12;
+      targetLShX = -1.25;
+      targetLShZ = -0.55;
+      targetLElX = -1.45;
+      targetRShX = -1.25;
+      targetRShZ = 0.55;
+      targetRElX = -1.45;
+    } else if (actionPreset === "angry") {
+      targetTorsoX = 0.16;
+      targetTorsoY = Math.sin(t * 14) * 0.09;
+      targetLShX = -0.32;
+      targetLShZ = -0.58;
+      targetLElX = -1.22;
+      targetRShX = -0.32;
+      targetRShZ = 0.58;
+      targetRElX = -1.22;
+    } else if (actionPreset === "sad") {
+      targetHipY = 0.92;
+      targetTorsoX = 0.22;
+      targetLShX = 0.08;
+      targetLShZ = -0.14;
+      targetLElX = -0.24;
+      targetRShX = 0.08;
+      targetRShZ = 0.14;
+      targetRElX = -0.24;
+    } else if (actionPreset === "bhangra") {
+      const b = t * 7.2;
+      const s = Math.sin(b);
+      targetHipY = 0.92 + Math.abs(s) * 0.12;
+      targetTorsoZ = -s * 0.16;
+      targetTorsoY = s * 0.24;
+      targetLHipX = -Math.max(0, s) * 0.95;
+      targetLKneeX = 0.35 + Math.max(0, s) * 0.85;
+      targetRHipX = -Math.max(0, -s) * 0.95;
+      targetRKneeX = 0.35 + Math.max(0, -s) * 0.85;
+      targetLShX = -2.25 + s * 0.35;
+      targetLShZ = -0.62;
+      targetLElX = -0.55;
+      targetRShX = -2.25 - s * 0.35;
+      targetRShZ = 0.62;
+      targetRElX = -0.55;
+    } else if (actionPreset === "march") {
+      const s = Math.sin(t * 6.2);
+      targetHipY = 0.95 + Math.abs(s) * 0.05;
+      targetLHipX = -Math.max(0, s) * 0.95;
+      targetLKneeX = Math.max(0.1, s * 1.15);
+      targetRHipX = -Math.max(0, -s) * 0.95;
+      targetRKneeX = Math.max(0.1, -s * 1.15);
+      targetLShX = s * 0.85;
+      targetLElX = -0.65;
+      targetRShX = -s * 0.85;
+      targetRElX = -0.65;
+    } else if (actionPreset === "kick") {
+      const k = Math.max(0.15, Math.abs(Math.sin(t * 4.2)));
+      targetHipY = 0.94;
+      targetTorsoX = -k * 0.14;
+      targetRHipX = -k * 1.38;
+      targetRKneeX = 0.18;
+      targetLHipX = 0.12;
+      targetLKneeX = 0.15;
+      targetLShX = -0.55;
+      targetLShZ = -0.52;
+      targetLElX = -1.1;
+      targetRShX = -0.55;
+      targetRShZ = 0.52;
+      targetRElX = -1.1;
+    } else if (actionPreset === "punch") {
+      const p = Math.sin(t * 8.2);
+      targetTorsoY = -p * 0.32;
+      targetLShX = -0.45 - Math.max(0, p) * 1.15;
+      targetLShZ = -0.22;
+      targetLElX = -1.35 + Math.max(0, p) * 1.2;
+      targetRShX = -0.45 - Math.max(0, -p) * 1.15;
+      targetRShZ = 0.22;
+      targetRElX = -1.35 + Math.max(0, -p) * 1.2;
+      targetLHipX = -0.35;
+      targetLKneeX = 0.45;
+      targetRHipX = 0.38;
+      targetRKneeX = 0.25;
     }
 
     torso.rotation.x = damp(torso.rotation.x, targetTorsoX, 10, dt);

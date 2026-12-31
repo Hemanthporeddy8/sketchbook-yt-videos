@@ -7,7 +7,31 @@ import type { PerformanceFrame } from "./livePerformance";
 /* Supports both PBR Studio and Toon/Ink shading, with live idle animations.  */
 /* -------------------------------------------------------------------------- */
 
-export type ActionPreset = "live" | "walk" | "run" | "wave" | "dance" | "jump" | "hero" | "sit";
+export type ActionPreset =
+  | "live"
+  | "explain"
+  | "talk"
+  | "point"
+  | "wave"
+  | "namaste"
+  | "salute"
+  | "think"
+  | "clap"
+  | "thumbsup"
+  | "laugh"
+  | "shock"
+  | "angry"
+  | "sad"
+  | "walk"
+  | "run"
+  | "dance"
+  | "bhangra"
+  | "march"
+  | "jump"
+  | "kick"
+  | "punch"
+  | "hero"
+  | "sit";
 
 export type StageSetId = "studio" | "podcast" | "temple" | "street" | "park" | "farm";
 

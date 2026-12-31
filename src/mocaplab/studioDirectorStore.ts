@@ -195,6 +195,104 @@ export const STARTER_CHARACTERS: CustomCharacter[] = [
       actorForm: "cat",
     },
   },
+  {
+    id: "char-inspector",
+    name: "Inspector Dev",
+    role: "Police Cop",
+    palette: {
+      skin: "#d1936b",
+      skinShadow: "#b2764f",
+      hair: "#14161f",
+      iris: "#3b82f6",
+      lip: "#a85a54",
+      outfitMain: "#a16207",
+      outfitAccent: "#1e293b",
+      trimMetal: "#facc15",
+      mustache: true,
+    },
+  },
+  {
+    id: "char-doctor",
+    name: "Dr. Maya",
+    role: "Medical Explainer",
+    palette: {
+      skin: "#eab996",
+      skinShadow: "#d49c78",
+      hair: "#271710",
+      iris: "#0ea5e9",
+      lip: "#c46b68",
+      outfitMain: "#f8fafc",
+      outfitAccent: "#0284c7",
+      trimMetal: "#38bdf8",
+      glasses: true,
+      modelHint: "female",
+    },
+  },
+  {
+    id: "char-prof",
+    name: "Prof. Verma",
+    role: "Tech Mentor",
+    palette: {
+      skin: "#c68963",
+      skinShadow: "#a16845",
+      hair: "#cbd5e1",
+      iris: "#6366f1",
+      lip: "#9f5b55",
+      outfitMain: "#334155",
+      outfitAccent: "#f59e0b",
+      trimMetal: "#e2e8f0",
+      glasses: true,
+      mustache: true,
+    },
+  },
+  {
+    id: "char-ninja",
+    name: "Kuro",
+    role: "Stealth Warrior",
+    palette: {
+      skin: "#e3ab82",
+      skinShadow: "#cf8f66",
+      hair: "#0f172a",
+      iris: "#ef4444",
+      lip: "#b35c56",
+      outfitMain: "#111827",
+      outfitAccent: "#dc2626",
+      trimMetal: "#e2e8f0",
+      warriorArmor: true,
+    },
+  },
+  {
+    id: "char-cyber",
+    name: "Nova",
+    role: "AI Cyber Hero",
+    palette: {
+      skin: "#cbd5e1",
+      skinShadow: "#94a3b8",
+      hair: "#38bdf8",
+      iris: "#22d3ee",
+      lip: "#64748b",
+      outfitMain: "#0f172a",
+      outfitAccent: "#38bdf8",
+      trimMetal: "#38bdf8",
+      actorForm: "robot",
+    },
+  },
+  {
+    id: "char-froggo",
+    name: "Hoppy",
+    role: "Non-Human · Frog",
+    palette: {
+      skin: "#22c55e",
+      skinShadow: "#15803d",
+      hair: "#0f172a",
+      iris: "#facc15",
+      lip: "#fb7185",
+      outfitMain: "#22c55e",
+      outfitAccent: "#bbf7d0",
+      trimMetal: "#facc15",
+      actorForm: "frog",
+    },
+  },
 ];
 
 const STARTER_SLOTS: StageActorSlot[] = [
@@ -277,7 +375,9 @@ export interface StudioDirectorState {
 
   // Background, Props & Animals
   stageSet: StageSetId;
+  greenScreen: boolean;
   customBgUrl: string | null;
+  customBgKind: "image" | "video";
   customBgName: string;
   stageProps: StagePropItem[];
   stageAnimals: StageCastItem[];
@@ -308,7 +408,8 @@ export interface StudioDirectorState {
 
   // Set, Props & Animals Management
   setStageSet: (set: StageSetId) => void;
-  setCustomBg: (url: string | null, name?: string) => void;
+  setGreenScreen: (v: boolean) => void;
+  setCustomBg: (url: string | null, name?: string, kind?: "image" | "video") => void;
   addProp: (kind: StagePropItem["kind"]) => void;
   updatePropSlot: (id: string, slot: StagePropItem["slot"]) => void;
   removeProp: (id: string) => void;
@@ -354,7 +455,9 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
   activeActorSlotId: STARTER_SLOTS[0].slotId,
 
   stageSet: "studio",
+  greenScreen: false,
   customBgUrl: null,
+  customBgKind: "image",
   customBgName: "",
   stageProps: [],
   stageAnimals: [],
@@ -461,11 +564,17 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
   },
 
   setStageSet: (stageSet) => set({ stageSet }),
+  setGreenScreen: (greenScreen) => set({ greenScreen }),
 
-  setCustomBg: (url, name = "") => {
+  setCustomBg: (url, name = "", kind = "image") => {
     const prev = get().customBgUrl;
     if (prev && prev !== url) URL.revokeObjectURL(prev);
-    set({ customBgUrl: url, customBgName: name });
+    set({
+      customBgUrl: url,
+      customBgName: url ? name : "",
+      customBgKind: kind,
+      greenScreen: url ? false : get().greenScreen,
+    });
   },
 
   addProp: (kind) => {

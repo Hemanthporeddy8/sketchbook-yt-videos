@@ -4,10 +4,6 @@ import type { CountryData, CountryHighlight, FlightArc, GlobeCue, NewsCardOverla
 
 const EARTH_RADIUS = 10;
 
-/**
- * Exact spherical projection matching Three.js SphereGeometry UV mapping
- * (with equirectangular canvas px = ((lon + 180) / 360) * W, py = ((90 - lat) / 180) * H).
- */
 export function latLonToVec3(latDeg: number, lonDeg: number, radius = EARTH_RADIUS): THREE.Vector3 {
   const lat = THREE.MathUtils.degToRad(latDeg);
   const lon = THREE.MathUtils.degToRad(lonDeg);
@@ -17,123 +13,131 @@ export function latLonToVec3(latDeg: number, lonDeg: number, radius = EARTH_RADI
   return new THREE.Vector3(x, y, z);
 }
 
-export function vec3ToLatLon(v: THREE.Vector3): { lat: number; lon: number } {
-  const n = v.clone().normalize();
-  const lat = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(n.y, -1, 1)));
-  const lon = THREE.MathUtils.radToDeg(Math.atan2(-n.z, n.x));
-  return { lat, lon };
-}
-
 function createVehicleMesh(kind: FlightArc["vehicle"], accentColor: string): THREE.Group {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({
-    color: "#e2e8f0",
-    roughness: 0.35,
-    metalness: 0.65,
+    color: "#f1f5f9",
+    roughness: 0.3,
+    metalness: 0.68,
   });
   const trimMat = new THREE.MeshStandardMaterial({
     color: accentColor,
     emissive: accentColor,
-    emissiveIntensity: 0.45,
-    roughness: 0.3,
+    emissiveIntensity: 0.55,
+    roughness: 0.28,
     metalness: 0.4,
   });
   const darkMat = new THREE.MeshStandardMaterial({
     color: "#0f172a",
-    roughness: 0.3,
+    roughness: 0.28,
     metalness: 0.8,
   });
 
   if (kind === "ship") {
-    // Naval Destroyer Hull + Bridge Superstructure
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.68), darkMat);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.62), darkMat);
     g.add(hull);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.32), trimMat);
-    deck.position.set(0, 0.08, -0.06);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.28), trimMat);
+    deck.position.set(0, 0.075, -0.05);
     g.add(deck);
-    const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.16, 6), bodyMat);
-    radar.position.set(0, 0.16, -0.06);
+    const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.14, 6), bodyMat);
+    radar.position.set(0, 0.14, -0.05);
     g.add(radar);
-    g.scale.setScalar(1.35);
     return g;
   }
 
   if (kind === "missile") {
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.56, 10), bodyMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.5, 10), bodyMat);
     body.rotation.x = Math.PI / 2;
     g.add(body);
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.2, 10), trimMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.18, 10), trimMat);
     cone.rotation.x = Math.PI / 2;
-    cone.position.z = 0.38;
+    cone.position.z = 0.34;
     g.add(cone);
     const flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.05, 0.24, 8),
+      new THREE.ConeGeometry(0.045, 0.22, 8),
       new THREE.MeshBasicMaterial({ color: "#fb923c" }),
     );
     flame.rotation.x = -Math.PI / 2;
-    flame.position.z = -0.38;
+    flame.position.z = -0.34;
     g.add(flame);
-    g.scale.setScalar(1.3);
     return g;
   }
 
-  // Swept-Wing Fighter Jet / Stealth Plane pointing along +Z
+  // Sleek Swept-Wing Fighter Jet / Stealth Aircraft pointing along +Z
   const fuselage = new THREE.Mesh(
-    new THREE.ConeGeometry(0.09, 0.72, 10),
+    new THREE.ConeGeometry(0.075, 0.66, 12),
     kind === "stealth" ? darkMat : bodyMat,
   );
   fuselage.rotation.x = Math.PI / 2;
   g.add(fuselage);
 
   const cockpit = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 10, 8),
+    new THREE.SphereGeometry(0.046, 10, 8),
     new THREE.MeshBasicMaterial({ color: "#38bdf8" }),
   );
-  cockpit.scale.set(0.85, 0.75, 1.8);
-  cockpit.position.set(0, 0.055, 0.12);
+  cockpit.scale.set(0.85, 0.72, 1.75);
+  cockpit.position.set(0, 0.046, 0.1);
   g.add(cockpit);
 
-  // Delta wings
   const wingGeo = new THREE.BufferGeometry();
   const verts =
     kind === "stealth"
       ? new Float32Array([
-          0, 0, 0.26, -0.52, 0, -0.22, 0, 0, -0.08,
-          0, 0, 0.26, 0, 0, -0.08, 0.52, 0, -0.22,
+          0, 0, 0.24, -0.46, 0, -0.2, 0, 0, -0.07,
+          0, 0, 0.24, 0, 0, -0.07, 0.46, 0, -0.2,
         ])
       : new Float32Array([
-          0, 0, 0.22, -0.44, 0, -0.2, 0, 0, -0.24,
-          0, 0, 0.22, 0, 0, -0.24, 0.44, 0, -0.2,
+          0, 0, 0.2, -0.38, 0, -0.18, 0, 0, -0.22,
+          0, 0, 0.2, 0, 0, -0.22, 0.38, 0, -0.18,
         ]);
   wingGeo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
   wingGeo.computeVertexNormals();
   const wingMat = new THREE.MeshStandardMaterial({
     color: kind === "stealth" ? "#1e293b" : "#cbd5e1",
     side: THREE.DoubleSide,
-    roughness: 0.35,
-    metalness: 0.65,
+    roughness: 0.32,
+    metalness: 0.68,
   });
-  const wings = new THREE.Mesh(wingGeo, wingMat);
-  g.add(wings);
+  g.add(new THREE.Mesh(wingGeo, wingMat));
 
-  // Twin tail fins
   for (const s of [-1, 1]) {
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.16, 0.16), trimMat);
-    tail.position.set(s * 0.09, 0.075, -0.24);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.14, 0.14), trimMat);
+    tail.position.set(s * 0.08, 0.068, -0.22);
     tail.rotation.z = -s * 0.28;
     g.add(tail);
   }
 
-  // Afterburner glow
   const burner = new THREE.Mesh(
-    new THREE.SphereGeometry(0.055, 8, 6),
+    new THREE.SphereGeometry(0.048, 8, 6),
     new THREE.MeshBasicMaterial({ color: accentColor }),
   );
-  burner.position.set(0, 0, -0.37);
+  burner.position.set(0, 0, -0.33);
   g.add(burner);
 
-  g.scale.setScalar(1.35);
   return g;
+}
+
+/** 2-iteration Chaikin corner-cutting rounds coarse GeoJSON polygons into crisp natural coastlines. */
+function chaikinRing(pts: [number, number][], iterations = 2): [number, number][] {
+  if (pts.length < 4) return pts;
+  let cur = pts;
+  for (let it = 0; it < iterations; it++) {
+    const next: [number, number][] = [];
+    const n = cur.length;
+    for (let i = 0; i < n; i++) {
+      const p0 = cur[i];
+      const p1 = cur[(i + 1) % n];
+      // Preserve extreme jumps cleanly without blurring antimeridian wrap
+      if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) > 180) {
+        next.push(p0);
+        continue;
+      }
+      next.push([p0[0] * 0.75 + p1[0] * 0.25, p0[1] * 0.75 + p1[1] * 0.25]);
+      next.push([p0[0] * 0.25 + p1[0] * 0.75, p0[1] * 0.25 + p1[1] * 0.75]);
+    }
+    cur = next;
+  }
+  return cur;
 }
 
 function drawPolygonPath(
@@ -149,12 +153,11 @@ function drawPolygonPath(
   let maxY = 0;
   let prevLon: number | null = null;
   let shiftLon = 0;
-  const pts: [number, number][] = [];
+  const rawPts: [number, number][] = [];
 
   for (let i = 0; i < ring.length; i++) {
     const lon = ring[i][0];
     const lat = ring[i][1];
-    // Prevent antimeridian horizontal wrap-around streaks across Russia / Fiji
     if (prevLon !== null) {
       const diff = lon - prevLon;
       if (diff > 180) shiftLon -= 360;
@@ -164,30 +167,44 @@ function drawPolygonPath(
     const adjLon = lon + shiftLon;
     const x = ((adjLon + 180) / 360) * W + offsetX;
     const y = ((90 - lat) / 180) * H;
+    rawPts.push([x, y]);
+  }
+
+  const pts = chaikinRing(rawPts, 2);
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const x = pts[i][0];
+    const y = pts[i][1];
     if (x < minX) minX = x;
     if (y < minY) minY = y;
     if (x > maxX) maxX = x;
     if (y > maxY) maxY = y;
-    pts.push([x, y]);
-  }
-
-  ctx.beginPath();
-  if (pts.length >= 3) {
-    // Midpoint quadratic smoothing eliminates coarse polygon stair-stepping when zoomed in
-    const firstMidX = (pts[pts.length - 1][0] + pts[0][0]) * 0.5;
-    const firstMidY = (pts[pts.length - 1][1] + pts[0][1]) * 0.5;
-    ctx.moveTo(firstMidX, firstMidY);
-    for (let i = 0; i < pts.length; i++) {
-      const cur = pts[i];
-      const next = pts[(i + 1) % pts.length];
-      ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) * 0.5, (cur[1] + next[1]) * 0.5);
-    }
-  } else {
-    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
   ctx.closePath();
   return { minX, minY, maxX, maxY };
 }
+
+interface CachedArcRuntime {
+  arc: FlightArc;
+  curve: THREE.CatmullRomCurve3;
+  group: THREE.Group;
+  rings: THREE.Mesh[];
+  vehicle: THREE.Group;
+  trailLine: THREE.Line;
+  trailPositions: Float32Array;
+}
+
+const _camPos = new THREE.Vector3();
+const _worldPt = new THREE.Vector3();
+const _toCam = new THREE.Vector3();
+const _surfNorm = new THREE.Vector3();
+const _surfDir = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+const _curPos = new THREE.Vector3();
+const _nextPos = new THREE.Vector3();
+const _upVec = new THREE.Vector3(0, 1, 0);
 
 export class GlobalEarthRenderer {
   private displayCanvas: HTMLCanvasElement;
@@ -199,24 +216,24 @@ export class GlobalEarthRenderer {
   private earthCanvas: HTMLCanvasElement;
   private earthCtx: CanvasRenderingContext2D;
   private earthTexture: THREE.CanvasTexture;
+  private bumpTexture: THREE.CanvasTexture;
   private baseMapCanvas: HTMLCanvasElement;
   private countries: CountryData[] = [];
   private dynamicGroup: THREE.Group;
   private lastHighlightSig = "";
+  private lastArcSig = "";
+  private cachedArcs: CachedArcRuntime[] = [];
 
-  // Camera & playback state
-  private currentLat = 23.0;
-  private currentLon = -80.5;
-  private currentDist = 15.8;
-  private currentTilt = 0.14;
+  // Camera & smooth damped state
+  private currentLat = 24.0;
+  private currentLon = -81.0;
+  private currentDist = 22.0;
+  private currentTilt = 0.45;
   private manualOverride = false;
   private dragState: { x: number; y: number } | null = null;
   private disposed = false;
 
-  // Custom image cache for News Cards
   private cardImgs = new Map<string, HTMLImageElement>();
-
-  // Export recording
   private recorder: MediaRecorder | null = null;
   private recordedChunks: Blob[] = [];
 
@@ -235,15 +252,15 @@ export class GlobalEarthRenderer {
     this.glRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#020617");
+    this.scene.background = new THREE.Color("#02050d");
 
-    this.camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.2, 200);
+    this.camera = new THREE.PerspectiveCamera(38, 9 / 16, 0.2, 220);
 
     // Subtle deep-space starfield
-    const starCount = 1400;
+    const starCount = 1600;
     const starPos = new Float32Array(starCount * 3);
     for (let i = 0; i < starCount; i++) {
-      const r = 48 + Math.random() * 60;
+      const r = 55 + Math.random() * 65;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -252,23 +269,23 @@ export class GlobalEarthRenderer {
     }
     const starGeo = new THREE.BufferGeometry();
     starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    const stars = new THREE.Points(
-      starGeo,
-      new THREE.PointsMaterial({ color: "#cbd5e1", size: 0.24, transparent: true, opacity: 0.72 }),
+    this.scene.add(
+      new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({ color: "#e2e8f0", size: 0.22, transparent: true, opacity: 0.78 }),
+      ),
     );
-    this.scene.add(stars);
 
-    // Studio orbital lighting for crisp continent relief + atmospheric depth
-    const hemi = new THREE.HemisphereLight("#bae6fd", "#0f172a", 1.35);
+    const hemi = new THREE.HemisphereLight("#bae6fd", "#091224", 1.38);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight("#ffffff", 1.55);
-    sun.position.set(18, 12, 22);
+    const sun = new THREE.DirectionalLight("#ffffff", 1.68);
+    sun.position.set(16, 14, 24);
     this.scene.add(sun);
-    const fill = new THREE.DirectionalLight("#38bdf8", 0.55);
-    fill.position.set(-16, -6, -10);
-    this.scene.add(fill);
+    const rim = new THREE.DirectionalLight("#38bdf8", 0.65);
+    rim.position.set(-18, -6, -12);
+    this.scene.add(rim);
 
-    // Offscreen 4096x2048 HD Dynamic World Canvas
+    // 4K 4096x2048 Dynamic World Canvas + Land Elevation Bump Map
     this.earthCanvas = document.createElement("canvas");
     this.earthCanvas.width = 4096;
     this.earthCanvas.height = 2048;
@@ -278,23 +295,29 @@ export class GlobalEarthRenderer {
     this.baseMapCanvas.width = 4096;
     this.baseMapCanvas.height = 2048;
 
+    const bumpCanvas = document.createElement("canvas");
+    bumpCanvas.width = 2048;
+    bumpCanvas.height = 1024;
+    this.bumpTexture = new THREE.CanvasTexture(bumpCanvas);
+
     this.earthTexture = new THREE.CanvasTexture(this.earthCanvas);
     this.earthTexture.colorSpace = THREE.SRGBColorSpace;
-    this.earthTexture.anisotropy = 8;
+    this.earthTexture.anisotropy = Math.min(8, this.glRenderer.capabilities.getMaxAnisotropy());
 
-    const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 72, 48);
+    const earthGeo = new THREE.SphereGeometry(EARTH_RADIUS, 96, 64);
     const earthMat = new THREE.MeshStandardMaterial({
       map: this.earthTexture,
-      roughness: 0.76,
-      metalness: 0.08,
+      bumpMap: this.bumpTexture,
+      bumpScale: 0.08,
+      roughness: 0.72,
+      metalness: 0.06,
     });
     this.earthMesh = new THREE.Mesh(earthGeo, earthMat);
     this.scene.add(this.earthMesh);
 
-    // Atmospheric Fresnel Blue Glow Rim (DeSantaNews / Google Earth Studio signature look)
-    const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.032, 64, 48);
+    // Atmospheric Fresnel Blue Glow Rim (DeSantaNews curved planet glow)
+    const atmosGeo = new THREE.SphereGeometry(EARTH_RADIUS * 1.028, 72, 48);
     const atmosMat = new THREE.ShaderMaterial({
-      uniforms: {},
       vertexShader: `
         varying vec3 vNormal;
         varying vec3 vViewPos;
@@ -311,8 +334,8 @@ export class GlobalEarthRenderer {
         void main() {
           vec3 N = normalize(vNormal);
           vec3 V = normalize(vViewPos);
-          float rim = pow(1.0 - max(0.0, dot(N, V)), 2.8);
-          gl_FragColor = vec4(0.18, 0.56, 1.0, rim * 0.85);
+          float rim = pow(1.0 - max(0.0, dot(N, V)), 2.5);
+          gl_FragColor = vec4(0.22, 0.62, 1.0, rim * 0.95);
         }
       `,
       side: THREE.FrontSide,
@@ -322,9 +345,9 @@ export class GlobalEarthRenderer {
     });
     this.scene.add(new THREE.Mesh(atmosGeo, atmosMat));
 
-    // Outer subtle orbital bloom halo
+    // Outer Halo Bloom
     const outerAtmos = new THREE.Mesh(
-      new THREE.SphereGeometry(EARTH_RADIUS * 1.075, 48, 32),
+      new THREE.SphereGeometry(EARTH_RADIUS * 1.09, 64, 36),
       new THREE.ShaderMaterial({
         vertexShader: `
           varying vec3 vNormal;
@@ -340,8 +363,8 @@ export class GlobalEarthRenderer {
           varying vec3 vNormal;
           varying vec3 vViewPos;
           void main() {
-            float rim = pow(max(0.0, -dot(normalize(vNormal), normalize(vViewPos))), 2.2);
-            gl_FragColor = vec4(0.08, 0.42, 0.96, (1.0 - rim) * 0.28);
+            float rim = pow(max(0.0, -dot(normalize(vNormal), normalize(vViewPos))), 2.0);
+            gl_FragColor = vec4(0.1, 0.48, 0.98, (1.0 - rim) * 0.36);
           }
         `,
         side: THREE.BackSide,
@@ -386,9 +409,9 @@ export class GlobalEarthRenderer {
     const W = this.earthCanvas.width;
     const H = this.earthCanvas.height;
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "#041c3d");
-    grad.addColorStop(0.5, "#083063");
-    grad.addColorStop(1, "#041833");
+    grad.addColorStop(0, "#041634");
+    grad.addColorStop(0.5, "#0a3269");
+    grad.addColorStop(1, "#04142c");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
     this.earthTexture.needsUpdate = true;
@@ -399,19 +422,19 @@ export class GlobalEarthRenderer {
     const W = this.baseMapCanvas.width;
     const H = this.baseMapCanvas.height;
 
-    // Deep high-contrast satellite ocean gradient
+    // Deep high-contrast satellite ocean gradient + subtle vignette bands
     const oceanGrad = ctx.createLinearGradient(0, 0, 0, H);
-    oceanGrad.addColorStop(0, "#041530");
-    oceanGrad.addColorStop(0.25, "#072552");
-    oceanGrad.addColorStop(0.5, "#0b3670");
-    oceanGrad.addColorStop(0.75, "#072552");
-    oceanGrad.addColorStop(1, "#041530");
+    oceanGrad.addColorStop(0, "#04132b");
+    oceanGrad.addColorStop(0.22, "#07224d");
+    oceanGrad.addColorStop(0.5, "#0b3975");
+    oceanGrad.addColorStop(0.78, "#07224d");
+    oceanGrad.addColorStop(1, "#031026");
     ctx.fillStyle = oceanGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle lat/lon cartographic grid lines
-    ctx.strokeStyle = "rgba(148, 197, 255, 0.08)";
-    ctx.lineWidth = 1;
+    // Faint cartographic coordinate grid
+    ctx.strokeStyle = "rgba(148, 197, 255, 0.06)";
+    ctx.lineWidth = 1.2;
     for (let lon = -150; lon <= 150; lon += 30) {
       const x = ((lon + 180) / 360) * W;
       ctx.beginPath();
@@ -427,10 +450,10 @@ export class GlobalEarthRenderer {
       ctx.stroke();
     }
 
-    // Coastal shallow bathymetry glow around every landmass
+    // Coastal shallow turquoise bathymetry shelf glow
     ctx.save();
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.28)";
+    ctx.lineWidth = 11;
     ctx.lineJoin = "round";
     for (const country of this.countries) {
       for (const ring of country.r) {
@@ -440,18 +463,20 @@ export class GlobalEarthRenderer {
     }
     ctx.restore();
 
-    // Rich terrain continent relief fill + crisp white borders
+    // Rich satellite terrain latitude biomes + crisp smoothed white national borders
     ctx.save();
     const landGrad = ctx.createLinearGradient(0, 0, 0, H);
-    landGrad.addColorStop(0, "#d8e3ec"); // Arctic snowband
-    landGrad.addColorStop(0.2, "#355c42");
-    landGrad.addColorStop(0.45, "#426a47");
-    landGrad.addColorStop(0.55, "#4c6d3f");
-    landGrad.addColorStop(0.82, "#385b42");
-    landGrad.addColorStop(0.95, "#e2e8f0"); // Antarctica ice
+    landGrad.addColorStop(0.0, "#e2e8f0"); // High Arctic snow
+    landGrad.addColorStop(0.16, "#3a5c44"); // Boreal forest
+    landGrad.addColorStop(0.28, "#476a45"); // Temperate
+    landGrad.addColorStop(0.37, "#7c724c"); // Arid subtropics
+    landGrad.addColorStop(0.5, "#31633c"); // Equatorial rainforest
+    landGrad.addColorStop(0.64, "#746b48"); // Southern drylands
+    landGrad.addColorStop(0.84, "#3b5f43");
+    landGrad.addColorStop(0.95, "#e2e8f0"); // Antarctica
     ctx.fillStyle = landGrad;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.62)";
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.lineWidth = 2.0;
     ctx.lineJoin = "round";
 
     for (const country of this.countries) {
@@ -462,6 +487,20 @@ export class GlobalEarthRenderer {
       }
     }
     ctx.restore();
+
+    // Populate bump map canvas so continents rise cleanly above ocean plane under lighting
+    const bumpCanvas = this.bumpTexture.image as HTMLCanvasElement;
+    const bCtx = bumpCanvas.getContext("2d")!;
+    bCtx.fillStyle = "#202020";
+    bCtx.fillRect(0, 0, bumpCanvas.width, bumpCanvas.height);
+    bCtx.fillStyle = "#b0b0b0";
+    for (const country of this.countries) {
+      for (const ring of country.r) {
+        drawPolygonPath(bCtx, ring, bumpCanvas.width, bumpCanvas.height);
+        bCtx.fill();
+      }
+    }
+    this.bumpTexture.needsUpdate = true;
 
     this.earthCtx.drawImage(this.baseMapCanvas, 0, 0);
     this.earthTexture.needsUpdate = true;
@@ -481,24 +520,23 @@ export class GlobalEarthRenderer {
       const country = this.countries.find((c) => c.c.toUpperCase() === hl.iso.toUpperCase());
       if (!country) continue;
 
-      // Pick contiguous main landmass bounding box for Flag Scaling, then paint all rings (US/ID/etc.)
       for (const ring of country.r) {
         if (ring.length < 3) continue;
         ctx.save();
         const box = drawPolygonPath(ctx, ring, W, H);
         ctx.clip();
-        const bw = Math.max(4, box.maxX - box.minX);
-        const bh = Math.max(4, box.maxY - box.minY);
+        const bw = Math.max(8, box.maxX - box.minX);
+        const bh = Math.max(8, box.maxY - box.minY);
         fillCountryPolygon(ctx, hl.iso, hl.style, box.minX, box.minY, bw, bh);
         ctx.restore();
 
-        // Crisp glowing border around highlighted nation
+        // Crisp highlighted border glow
         ctx.save();
         drawPolygonPath(ctx, ring, W, H);
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2.8;
-        ctx.shadowColor = "rgba(56, 189, 248, 0.9)";
-        ctx.shadowBlur = 6;
+        ctx.lineWidth = 4.2;
+        ctx.shadowColor = "rgba(56, 189, 248, 0.95)";
+        ctx.shadowBlur = 10;
         ctx.stroke();
         ctx.restore();
       }
@@ -507,91 +545,131 @@ export class GlobalEarthRenderer {
   }
 
   private clearDynamicMeshes(): void {
-    while (this.dynamicGroup.children.length > 0) {
-      const obj = this.dynamicGroup.children[0];
-      this.dynamicGroup.remove(obj);
-      obj.traverse((child) => {
+    for (const item of this.cachedArcs) {
+      this.dynamicGroup.remove(item.group);
+      item.group.traverse((child) => {
         if ((child as THREE.Mesh).geometry) (child as THREE.Mesh).geometry.dispose();
         const mat = (child as THREE.Mesh).material;
         if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
         else if (mat) mat.dispose();
       });
     }
+    this.cachedArcs = [];
   }
 
-  private rebuildArcs(arcs: FlightArc[], cueProgress: number): void {
+  private ensureArcMeshes(arcs: FlightArc[]): void {
+    const sig = arcs
+      .map((a) => `${a.id}:${a.fromLat},${a.fromLon}->${a.toLat},${a.toLon}:${a.vehicle}:${a.color}:${a.contrail}`)
+      .join("|");
+    if (sig === this.lastArcSig) return;
+    this.lastArcSig = sig;
     this.clearDynamicMeshes();
 
     for (const arc of arcs) {
-      const p0 = latLonToVec3(arc.fromLat, arc.fromLon, EARTH_RADIUS * 1.005);
-      const p1 = latLonToVec3(arc.toLat, arc.toLon, EARTH_RADIUS * 1.005);
+      const p0 = latLonToVec3(arc.fromLat, arc.fromLon, EARTH_RADIUS * 1.006);
+      const p1 = latLonToVec3(arc.toLat, arc.toLon, EARTH_RADIUS * 1.006);
       const chordDist = p0.distanceTo(p1);
-      const peakLift = Math.min(2.8, Math.max(0.42, chordDist * 0.24));
+      const peakLift = Math.min(2.6, Math.max(0.45, chordDist * 0.25));
 
       const pts: THREE.Vector3[] = [];
-      const steps = 48;
+      const steps = 64;
       for (let i = 0; i <= steps; i++) {
         const s = i / steps;
         const v = new THREE.Vector3().lerpVectors(p0, p1, s).normalize();
-        const lift = arc.vehicle === "ship" ? 0.06 : Math.sin(s * Math.PI) * peakLift + 0.06;
+        const lift = arc.vehicle === "ship" ? 0.05 : Math.sin(s * Math.PI) * peakLift + 0.05;
         pts.push(v.multiplyScalar(EARTH_RADIUS + lift));
       }
       const curve = new THREE.CatmullRomCurve3(pts);
+      const group = new THREE.Group();
 
-      // Dashed / Glowing Trajectory Tube
-      const tubeGeo = new THREE.TubeGeometry(curve, 44, 0.042, 6, false);
+      // Persistent glowing dotted trajectory curve
+      const tubeGeo = new THREE.TubeGeometry(curve, 56, 0.032, 6, false);
       const tubeMat = new THREE.MeshBasicMaterial({
         color: arc.color,
         transparent: true,
-        opacity: 0.52,
+        opacity: 0.45,
       });
-      this.dynamicGroup.add(new THREE.Mesh(tubeGeo, tubeMat));
+      group.add(new THREE.Mesh(tubeGeo, tubeMat));
 
-      // Endpoint Glowing Beacons
+      // Persistent endpoint beacon rings (pulsed smoothly via scale!)
+      const rings: THREE.Mesh[] = [];
       for (const endPos of [p0, p1]) {
-        const ringGeo = new THREE.RingGeometry(0.12, 0.24, 24);
+        const ringGeo = new THREE.RingGeometry(0.11, 0.22, 28);
         const ringMat = new THREE.MeshBasicMaterial({
           color: arc.color,
           side: THREE.DoubleSide,
           transparent: true,
-          opacity: 0.9,
+          opacity: 0.92,
         });
         const ring = new THREE.Mesh(ringGeo, ringMat);
         const n = endPos.clone().normalize();
-        ring.position.copy(n.clone().multiplyScalar(EARTH_RADIUS + 0.05));
+        ring.position.copy(n.clone().multiplyScalar(EARTH_RADIUS + 0.055));
         ring.lookAt(n.clone().multiplyScalar(EARTH_RADIUS + 2));
-        this.dynamicGroup.add(ring);
+        group.add(ring);
+        rings.push(ring);
       }
 
-      // Animated Contrail ribbon behind Fighter Jet / Stealth / Missile
-      const travel = (cueProgress * 0.95) % 1;
-      if (arc.contrail && travel > 0.04) {
-        const trailStart = Math.max(0, travel - 0.35);
-        const trailPts: THREE.Vector3[] = [];
-        for (let k = 0; k <= 16; k++) {
-          const u = trailStart + (travel - trailStart) * (k / 16);
-          trailPts.push(curve.getPointAt(u));
-        }
-        const trailCurve = new THREE.CatmullRomCurve3(trailPts);
-        const trailMesh = new THREE.Mesh(
-          new THREE.TubeGeometry(trailCurve, 16, 0.062, 6, false),
-          new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.85 }),
-        );
-        this.dynamicGroup.add(trailMesh);
-      }
+      // Reusable 24-segment dynamic contrail ribbon (zero allocation per frame!)
+      const trailCount = 24;
+      const trailPositions = new Float32Array(trailCount * 3);
+      const trailGeo = new THREE.BufferGeometry();
+      trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPositions, 3));
+      const trailLine = new THREE.Line(
+        trailGeo,
+        new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.9 }),
+      );
+      trailLine.visible = arc.contrail;
+      group.add(trailLine);
 
-      // Animated 3D Vehicle aligned along tangent + Earth normal
-      const curPos = curve.getPointAt(travel);
-      const nextPos = curve.getPointAt(Math.min(1, travel + 0.02));
-      const vehicleMesh = createVehicleMesh(arc.vehicle, arc.color);
-      vehicleMesh.position.copy(curPos);
-      vehicleMesh.up.copy(curPos.clone().normalize());
-      vehicleMesh.lookAt(nextPos);
-      this.dynamicGroup.add(vehicleMesh);
+      // Persistent sculpted 3D Fighter Jet / Stealth / Ship / Missile
+      const vehicle = createVehicleMesh(arc.vehicle, arc.color);
+      group.add(vehicle);
+
+      this.dynamicGroup.add(group);
+      this.cachedArcs.push({
+        arc,
+        curve,
+        group,
+        rings,
+        vehicle,
+        trailLine,
+        trailPositions,
+      });
     }
   }
 
-  public setManualCamera(lat: number, lon: number, dist: number, tilt = 0.14): void {
+  private updateArcTransforms(cueProgress: number, camDist: number, timeSec: number): void {
+    const vehicleScale = THREE.MathUtils.clamp((camDist - EARTH_RADIUS) * 0.068, 0.42, 1.18);
+    const pulse = 1 + Math.sin(timeSec * 5.2) * 0.22;
+
+    for (const item of this.cachedArcs) {
+      const travel = THREE.MathUtils.clamp(cueProgress * 0.94, 0.01, 0.98);
+      item.curve.getPointAt(travel, _curPos);
+      item.curve.getPointAt(Math.min(1, travel + 0.018), _nextPos);
+
+      item.vehicle.position.copy(_curPos);
+      item.vehicle.up.copy(_curPos).normalize();
+      item.vehicle.lookAt(_nextPos);
+      item.vehicle.scale.setScalar(vehicleScale);
+
+      for (const r of item.rings) r.scale.setScalar(pulse);
+
+      if (item.arc.contrail) {
+        const startU = Math.max(0, travel - 0.36);
+        const segs = item.trailPositions.length / 3;
+        for (let k = 0; k < segs; k++) {
+          const u = startU + (travel - startU) * (k / (segs - 1));
+          item.curve.getPointAt(u, _worldPt);
+          item.trailPositions[k * 3] = _worldPt.x;
+          item.trailPositions[k * 3 + 1] = _worldPt.y;
+          item.trailPositions[k * 3 + 2] = _worldPt.z;
+        }
+        item.trailLine.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+  }
+
+  public setManualCamera(lat: number, lon: number, dist: number, tilt = 0.45): void {
     this.manualOverride = true;
     this.currentLat = lat;
     this.currentLon = lon;
@@ -615,7 +693,6 @@ export class GlobalEarthRenderer {
   public renderFrame(cues: GlobeCue[], time: number, playing: boolean): void {
     if (this.disposed || cues.length === 0) return;
 
-    // Locate active cue + next cue for smooth Earth camera swoop!
     const sorted = [...cues].sort((a, b) => a.t - b.t);
     let idx = 0;
     for (let i = sorted.length - 1; i >= 0; i--) {
@@ -627,108 +704,107 @@ export class GlobalEarthRenderer {
     const cue = sorted[idx];
     const nextCue = sorted[idx + 1];
 
-    // Interpolate camera gently across last 1.2s of cue into next cue
-    let camLat = cue.lat;
-    let camLon = cue.lon;
-    let camDist = cue.distance;
-    let camTilt = cue.tilt;
-
     const cueElapsed = Math.max(0, time - cue.t);
     const cueDur = Math.max(0.5, cue.dur);
-    const transitionWindow = Math.min(1.3, cueDur * 0.35);
+    const cueProg = THREE.MathUtils.clamp(cueElapsed / cueDur, 0, 1);
 
+    // Subtle continuous dolly-in + gentle orbital drift inside each cue, plus silky S-curve inter-cue swoop!
+    const driftLon = Math.sin(cueProg * Math.PI * 0.5) * 2.2;
+    const driftDist = -cueProg * 1.1;
+    let camLat = cue.lat + Math.sin(cueProg * Math.PI) * 0.6;
+    let camLon = cue.lon + driftLon;
+    let camDist = cue.distance + driftDist;
+    let camTilt = cue.tilt;
+
+    const transitionWindow = Math.min(1.6, cueDur * 0.36);
     if (nextCue && cueElapsed > cueDur - transitionWindow) {
       const f = THREE.MathUtils.clamp((cueElapsed - (cueDur - transitionWindow)) / transitionWindow, 0, 1);
-      const s = f * f * (3 - 2 * f);
-      camLat = THREE.MathUtils.lerp(cue.lat, nextCue.lat, s);
-      // Shortest longitude wrap
-      let dLon = nextCue.lon - cue.lon;
+      // Quintic smootherstep for buttery camera acceleration & deceleration
+      const s = f * f * f * (f * (f * 6 - 15) + 10);
+      camLat = THREE.MathUtils.lerp(camLat, nextCue.lat, s);
+      let dLon = nextCue.lon - camLon;
       if (dLon > 180) dLon -= 360;
       if (dLon < -180) dLon += 360;
-      camLon = cue.lon + dLon * s;
-      // Pull camera out slightly mid-swoop for dramatic planetary arc feel!
-      camDist = THREE.MathUtils.lerp(cue.distance, nextCue.distance, s) + Math.sin(s * Math.PI) * 3.8;
+      camLon = camLon + dLon * s;
+      // Pull out mid-flight to reveal planetary curvature while swooping!
+      camDist = THREE.MathUtils.lerp(camDist, nextCue.distance, s) + Math.sin(s * Math.PI) * 4.5;
       camTilt = THREE.MathUtils.lerp(cue.tilt, nextCue.tilt, s);
     }
 
     if (playing || !this.manualOverride) {
-      this.currentLat = camLat;
-      this.currentLon = camLon;
-      this.currentDist = camDist;
-      this.currentTilt = camTilt;
+      // Exponential smoothing prevents any sudden single-frame jumps when seeking or switching cues
+      const dampK = playing ? 0.28 : 1;
+      this.currentLat = THREE.MathUtils.lerp(this.currentLat, camLat, dampK);
+      this.currentLon = THREE.MathUtils.lerp(this.currentLon, camLon, dampK);
+      this.currentDist = THREE.MathUtils.lerp(this.currentDist, camDist, dampK);
+      this.currentTilt = THREE.MathUtils.lerp(this.currentTilt, camTilt, dampK);
     }
 
-    // Apply highlights + animated arcs
     this.applyHighlights(cue.highlights);
-    const cueProg = THREE.MathUtils.clamp(cueElapsed / cueDur, 0, 1);
+    this.ensureArcMeshes(cue.arcs);
     const animProg = playing || cueElapsed > 0.05 ? cueProg : 0.48;
-    this.rebuildArcs(cue.arcs, animProg);
+    this.updateArcTransforms(animProg, this.currentDist, time);
 
-    // Position Orbital Camera over (currentLat, currentLon)
-    const surfDir = latLonToVec3(this.currentLat, this.currentLon, 1).normalize();
-    const camPos = surfDir.clone().multiplyScalar(this.currentDist);
-    // Subtle pitch-up offset so Earth horizon sits slightly lower like DeSantaNews Shorts
-    const upVec = new THREE.Vector3(0, 1, 0);
-    const lookTarget = surfDir.clone().multiplyScalar(EARTH_RADIUS * 0.72);
-    lookTarget.y -= this.currentTilt * 3.2;
+    // Position camera + offset look target to reveal Earth's blue atmosphere horizon in 9:16!
+    _surfDir.copy(latLonToVec3(this.currentLat, this.currentLon, 1)).normalize();
+    _camPos.copy(_surfDir).multiplyScalar(this.currentDist);
+    _lookTarget.copy(_surfDir).multiplyScalar(EARTH_RADIUS * 0.66);
+    _lookTarget.y += this.currentTilt * 3.8;
 
-    this.camera.position.copy(camPos);
-    this.camera.up.copy(upVec);
-    this.camera.lookAt(lookTarget);
+    this.camera.position.copy(_camPos);
+    this.camera.up.copy(_upVec);
+    this.camera.lookAt(_lookTarget);
 
     this.glRenderer.render(this.scene, this.camera);
 
-    // Compose WebGL Earth + 2D Broadcast Graphics (News Cards, Map Labels, Captions)
+    // Compose WebGL Earth + Crisp Broadcast Graphics
     const g = this.ctx;
     const cw = this.displayCanvas.width;
     const ch = this.displayCanvas.height;
     g.drawImage(this.glRenderer.domElement, 0, 0, cw, ch);
 
-    // Subtle dark vignette at top & bottom for crisp typography readability
-    const topGrad = g.createLinearGradient(0, 0, 0, ch * 0.16);
-    topGrad.addColorStop(0, "rgba(2, 6, 23, 0.75)");
+    const topGrad = g.createLinearGradient(0, 0, 0, ch * 0.14);
+    topGrad.addColorStop(0, "rgba(2, 6, 23, 0.72)");
     topGrad.addColorStop(1, "rgba(2, 6, 23, 0)");
     g.fillStyle = topGrad;
-    g.fillRect(0, 0, cw, ch * 0.16);
+    g.fillRect(0, 0, cw, ch * 0.14);
 
-    const botGrad = g.createLinearGradient(0, ch * 0.74, 0, ch);
+    const botGrad = g.createLinearGradient(0, ch * 0.76, 0, ch);
     botGrad.addColorStop(0, "rgba(2, 6, 23, 0)");
     botGrad.addColorStop(1, "rgba(2, 6, 23, 0.88)");
     g.fillStyle = botGrad;
-    g.fillRect(0, ch * 0.74, cw, ch * 0.26);
+    g.fillRect(0, ch * 0.76, cw, ch * 0.24);
 
-    // Project 3D Map Marker Labels onto Canvas (visible hemisphere only)
+    // Project 3D Map Marker Labels cleanly onto screen
     for (const lbl of cue.mapLabels) {
-      const worldPt = latLonToVec3(lbl.lat, lbl.lon, EARTH_RADIUS * 1.03);
-      const toCam = camPos.clone().sub(worldPt).normalize();
-      const surfNorm = worldPt.clone().normalize();
-      if (toCam.dot(surfNorm) < 0.08) continue;
+      _worldPt.copy(latLonToVec3(lbl.lat, lbl.lon, EARTH_RADIUS * 1.03));
+      _toCam.copy(_camPos).sub(_worldPt).normalize();
+      _surfNorm.copy(_worldPt).normalize();
+      if (_toCam.dot(_surfNorm) < 0.08) continue;
 
-      const proj = worldPt.clone().project(this.camera);
+      const proj = _worldPt.clone().project(this.camera);
       if (proj.z >= 1) continue;
       const sx = ((proj.x + 1) / 2) * cw;
       const sy = ((1 - proj.y) / 2) * ch;
 
       g.save();
-      const fSize = Math.round(cw * 0.044);
+      const fSize = Math.round(cw * 0.042);
       g.font = `900 ${fSize}px "Plus Jakarta Sans", "Inter", sans-serif`;
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.lineJoin = "round";
       g.lineWidth = Math.max(5, Math.round(fSize * 0.24));
-      g.strokeStyle = "rgba(2, 6, 23, 0.92)";
+      g.strokeStyle = "rgba(2, 6, 23, 0.94)";
       g.strokeText(lbl.text.toUpperCase(), sx, sy);
       g.fillStyle = lbl.color || "#ffffff";
       g.fillText(lbl.text.toUpperCase(), sx, sy);
       g.restore();
     }
 
-    // Floating Dark Broadcast Breaking News PiP Card (DeSantaNews style)
     if (cue.newsCard.enabled) {
       this.drawNewsCard(g, cue.newsCard, cw, ch);
     }
 
-    // Lower Kinetic Broadcast Caption
     if (cue.caption.trim()) {
       this.drawBroadcastCaption(g, cue.caption.trim(), cw, ch);
     }
@@ -742,19 +818,18 @@ export class GlobalEarthRenderer {
   ): void {
     const portrait = cw < ch;
     const cardW = portrait ? Math.round(cw * 0.84) : Math.round(cw * 0.42);
-    const cardH = portrait ? 176 : 156;
+    const cardH = portrait ? 172 : 152;
     const margin = Math.round(cw * 0.045);
 
     const x = card.position.endsWith("right") ? cw - cardW - margin : margin;
     const y = card.position.startsWith("bottom")
       ? ch - cardH - (portrait ? 210 : 120)
-      : Math.round(ch * (portrait ? 0.08 : 0.07));
+      : Math.round(ch * (portrait ? 0.06 : 0.06));
 
     g.save();
-    // Dark elevated card panel
-    g.shadowColor = "rgba(0, 0, 0, 0.62)";
+    g.shadowColor = "rgba(0, 0, 0, 0.65)";
     g.shadowBlur = 24;
-    g.fillStyle = "rgba(10, 14, 24, 0.92)";
+    g.fillStyle = "rgba(10, 14, 24, 0.94)";
     g.strokeStyle = "rgba(255, 255, 255, 0.16)";
     g.lineWidth = 2;
     g.beginPath();
@@ -763,7 +838,6 @@ export class GlobalEarthRenderer {
     g.stroke();
     g.shadowBlur = 0;
 
-    // Red glowing live indicator dot + uppercase tag ("• CUBA'S FOREIGN MINISTER")
     g.fillStyle = "#ef4444";
     g.beginPath();
     g.arc(x + 24, y + 26, 6, 0, Math.PI * 2);
@@ -775,7 +849,6 @@ export class GlobalEarthRenderer {
     g.textBaseline = "middle";
     g.fillText((card.tag || "BREAKING UPDATE").toUpperCase().slice(0, 34), x + 38, y + 26);
 
-    // Source badge top-right
     if (card.source) {
       g.font = `700 13px "JetBrains Mono", monospace`;
       g.fillStyle = "#38bdf8";
@@ -783,7 +856,6 @@ export class GlobalEarthRenderer {
       g.fillText(card.source.toUpperCase().slice(0, 16), x + cardW - 18, y + 26);
     }
 
-    // Divider
     g.strokeStyle = "rgba(255, 255, 255, 0.1)";
     g.lineWidth = 1.5;
     g.beginPath();
@@ -791,7 +863,6 @@ export class GlobalEarthRenderer {
     g.lineTo(x + cardW - 18, y + 46);
     g.stroke();
 
-    // Speaker / Portrait Avatar box (left side)
     const avSize = cardH - 72;
     const avX = x + 18;
     const avY = y + 58;
@@ -825,7 +896,6 @@ export class GlobalEarthRenderer {
     }
     g.restore();
 
-    // Headline text wrapping beside avatar
     const textX = avX + avSize + 16;
     const maxTextW = x + cardW - 18 - textX;
     g.font = `700 ${portrait ? 20 : 18}px "Plus Jakarta Sans", sans-serif`;
@@ -894,7 +964,7 @@ export class GlobalEarthRenderer {
     const dx = e.clientX - this.dragState.x;
     const dy = e.clientY - this.dragState.y;
     this.dragState = { x: e.clientX, y: e.clientY };
-    const sens = Math.max(0.08, (this.currentDist - EARTH_RADIUS) * 0.04);
+    const sens = Math.max(0.08, (this.currentDist - EARTH_RADIUS) * 0.036);
     this.currentLon -= dx * sens;
     if (this.currentLon > 180) this.currentLon -= 360;
     if (this.currentLon < -180) this.currentLon += 360;
@@ -909,7 +979,7 @@ export class GlobalEarthRenderer {
     e.preventDefault();
     this.manualOverride = true;
     const factor = e.deltaY > 0 ? 1.07 : 0.93;
-    this.currentDist = THREE.MathUtils.clamp(this.currentDist * factor, 12.2, 34.0);
+    this.currentDist = THREE.MathUtils.clamp(this.currentDist * factor, 12.6, 36.0);
   };
 
   private attachEvents(): void {
@@ -924,9 +994,13 @@ export class GlobalEarthRenderer {
     const stream = this.displayCanvas.captureStream(30);
     const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
       ? "video/webm;codecs=vp9"
-      : "video/webm";
+      : MediaRecorder.isTypeSupported("video/webm")
+        ? "video/webm"
+        : "";
     this.recordedChunks = [];
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+    const rec = mime
+      ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6_000_000 })
+      : new MediaRecorder(stream);
     rec.ondataavailable = (ev) => {
       if (ev.data.size > 0) this.recordedChunks.push(ev.data);
     };
@@ -960,6 +1034,7 @@ export class GlobalEarthRenderer {
     this.displayCanvas.removeEventListener("wheel", this.onWheel);
     this.clearDynamicMeshes();
     this.earthTexture.dispose();
+    this.bumpTexture.dispose();
     this.earthMesh.geometry.dispose();
     (this.earthMesh.material as THREE.Material).dispose();
     this.glRenderer.dispose();

@@ -57,6 +57,7 @@ export const GlobalAnimStudio: React.FC = () => {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportedVideoUrl, setExportedVideoUrl] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState("Loading Natural Earth 3D globe...");
   const [countries, setCountries] = useState<CountryData[]>([]);
   const [countrySearch, setCountrySearch] = useState("");
@@ -78,6 +79,9 @@ export const GlobalAnimStudio: React.FC = () => {
   timeRef.current = time;
   const playingRef = useRef(playing);
   playingRef.current = playing;
+  const exportingRef = useRef(isExporting);
+  exportingRef.current = isExporting;
+  const onExportDoneRef = useRef<(() => void) | null>(null);
 
   const activeCue: GlobeCue = project.cues[selectedCueIdx] ?? project.cues[0];
 
@@ -114,11 +118,18 @@ export const GlobalAnimStudio: React.FC = () => {
         const nextT = timeRef.current + dt;
         const dur = Math.max(2, projectRef.current.duration);
         if (nextT >= dur) {
-          if (isExporting) {
-            // Handled by export promise below
+          if (exportingRef.current && onExportDoneRef.current) {
+            timeRef.current = dur;
+            setTime(dur);
+            playingRef.current = false;
+            setPlaying(false);
+            const finish = onExportDoneRef.current;
+            onExportDoneRef.current = null;
+            finish();
+          } else {
+            timeRef.current = 0;
+            setTime(0);
           }
-          timeRef.current = 0;
-          setTime(0);
         } else {
           timeRef.current = nextT;
           setTime(nextT);
@@ -295,36 +306,48 @@ export const GlobalAnimStudio: React.FC = () => {
 
   const handleExportVideo = async () => {
     const engine = rendererRef.current;
-    if (!engine || isExporting) return;
+    if (!engine || exportingRef.current) return;
+    if (exportedVideoUrl) {
+      URL.revokeObjectURL(exportedVideoUrl);
+      setExportedVideoUrl(null);
+    }
     setIsExporting(true);
+    exportingRef.current = true;
     setPlaying(false);
-    rendererRef.current?.releaseManualCamera();
+    engine.releaseManualCamera();
     timeRef.current = 0;
     setTime(0);
 
     const ok = engine.startRecording();
     if (!ok) {
       setIsExporting(false);
+      exportingRef.current = false;
+      setStatusMsg("Unable to start MediaRecorder in this browser.");
       return;
     }
-    setPlaying(true);
-    setStatusMsg("Recording Global Animation timeline video...");
 
-    const durMs = Math.max(2000, project.duration * 1000);
-    window.setTimeout(async () => {
-      setPlaying(false);
+    onExportDoneRef.current = async () => {
       const blob = await engine.stopRecording();
       setIsExporting(false);
-      if (blob) {
+      exportingRef.current = false;
+      if (blob && blob.size > 0) {
         const url = URL.createObjectURL(blob);
+        setExportedVideoUrl(url);
         const a = document.createElement("a");
         a.href = url;
         a.download = `global-news-3d-${Date.now()}.webm`;
         a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        setStatusMsg(`Exported ${(blob.size / 1024 / 1024).toFixed(1)} MB WebM video!`);
+        setStatusMsg(
+          `Video created cleanly (${(blob.size / 1024 / 1024).toFixed(2)} MB WebM) — ready to watch & download!`,
+        );
+      } else {
+        setStatusMsg("Export finished cleanly (empty stream buffer).");
       }
-    }, durMs + 150);
+    };
+
+    playingRef.current = true;
+    setPlaying(true);
+    setStatusMsg("Recording smooth 3D Global Animation video (0.0s → end)...");
   };
 
   return (
@@ -410,6 +433,32 @@ export const GlobalAnimStudio: React.FC = () => {
             <div className="pointer-events-none absolute bottom-5 left-5 rounded-full bg-black/65 border border-white/10 px-3 py-1 text-[11px] text-slate-300 backdrop-blur-sm">
               {statusMsg}
             </div>
+
+            {exportedVideoUrl && (
+              <div className="absolute right-4 bottom-4 z-30 w-56 rounded-xl border border-sky-400/40 bg-[#0b101d]/95 p-2 shadow-2xl backdrop-blur-md">
+                <div className="mb-1 flex items-center justify-between text-[10px] font-bold text-sky-300">
+                  <span>Exported Video Preview</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      URL.revokeObjectURL(exportedVideoUrl);
+                      setExportedVideoUrl(null);
+                    }}
+                    className="text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <video
+                  src={exportedVideoUrl}
+                  controls
+                  autoPlay
+                  loop
+                  playsInline
+                  className="max-h-40 w-full rounded-lg bg-black"
+                />
+              </div>
+            )}
           </div>
 
           {/* Transport + Camera Swoop Cue Strip */}

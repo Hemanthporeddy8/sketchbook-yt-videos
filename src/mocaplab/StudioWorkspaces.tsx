@@ -79,12 +79,28 @@ const POSE_EDGES: Array<[number, number]> = [
 
 const ACTION_LIST: { id: ActionPreset; label: string }[] = [
   { id: "live", label: "Live Body" },
+  { id: "explain", label: "Explain" },
+  { id: "talk", label: "Talk" },
+  { id: "point", label: "Point" },
+  { id: "wave", label: "Wave" },
+  { id: "namaste", label: "Namaste" },
+  { id: "salute", label: "Salute" },
+  { id: "think", label: "Think" },
+  { id: "clap", label: "Clap" },
+  { id: "thumbsup", label: "Thumbs Up" },
+  { id: "laugh", label: "Laugh" },
+  { id: "shock", label: "Shocked" },
+  { id: "angry", label: "Angry" },
+  { id: "sad", label: "Sad" },
   { id: "walk", label: "Walk" },
   { id: "run", label: "Run" },
-  { id: "wave", label: "Wave" },
   { id: "dance", label: "Dance" },
+  { id: "bhangra", label: "Bhangra" },
+  { id: "march", label: "March" },
   { id: "jump", label: "Jump" },
-  { id: "hero", label: "Hero" },
+  { id: "kick", label: "Kick" },
+  { id: "punch", label: "Punch" },
+  { id: "hero", label: "Hero Pose" },
   { id: "sit", label: "Sit" },
 ];
 
@@ -217,6 +233,9 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const activeActorSlotId = useStudioDirector((s) => s.activeActorSlotId);
   const stageSet = useStudioDirector((s) => s.stageSet);
   const customBgUrl = useStudioDirector((s) => s.customBgUrl);
+  const customBgKind = useStudioDirector((s) => s.customBgKind);
+  const customBgName = useStudioDirector((s) => s.customBgName);
+  const greenScreen = useStudioDirector((s) => s.greenScreen);
   const stageProps = useStudioDirector((s) => s.stageProps);
   const stageAnimals = useStudioDirector((s) => s.stageAnimals);
   const directorLook = useStudioDirector((s) => s.directorLook);
@@ -230,6 +249,8 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const setActiveActorSlot = useStudioDirector((s) => s.setActiveActorSlot);
   const setActiveActorAction = useStudioDirector((s) => s.setActiveActorAction);
   const resetActorPositions = useStudioDirector((s) => s.resetActorPositions);
+  const setGreenScreen = useStudioDirector((s) => s.setGreenScreen);
+  const setCustomBg = useStudioDirector((s) => s.setCustomBg);
   const setDirectorLook = useStudioDirector((s) => s.setDirectorLook);
   const setSteppedFps = useStudioDirector((s) => s.setSteppedFps);
   const setDirectorCam = useStudioDirector((s) => s.setDirectorCam);
@@ -254,6 +275,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const hiddenVideoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const bgMediaInputRef = useRef<HTMLInputElement | null>(null);
   const activeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -536,6 +558,20 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
           e.target.value = "";
         }}
       />
+      <input
+        ref={bgMediaInputRef}
+        type="file"
+        accept="image/*,video/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) {
+            const isVid = f.type.startsWith("video/");
+            setCustomBg(URL.createObjectURL(f), f.name, isVid ? "video" : "image");
+          }
+          e.target.value = "";
+        }}
+      />
 
       {/* Top Production Bar (clean wrap on narrower laptops, zero button overlap) */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d1017] px-3 py-1.5">
@@ -615,8 +651,47 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
             className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/10"
             title="Film on your phone for HD quality and upload here"
           >
-            <Video className="h-3.5 w-3.5" /> Upload Video
+            <Video className="h-3.5 w-3.5" /> Mocap Video
           </button>
+
+          <button
+            type="button"
+            onClick={() => setGreenScreen(!greenScreen)}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition",
+              greenScreen
+                ? "border-emerald-400 bg-emerald-500 text-slate-950"
+                : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20",
+            )}
+            title="Pure Green Screen chroma backdrop so you can overlay anywhere"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Green Screen
+          </button>
+
+          <button
+            type="button"
+            onClick={() => bgMediaInputRef.current?.click()}
+            className={cn(
+              "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition",
+              customBgUrl && !greenScreen
+                ? "border-sky-400/60 bg-sky-500/20 text-sky-200"
+                : "border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/10",
+            )}
+            title="Add explainer video or image behind characters so they explain over it"
+          >
+            <ImageIcon className="h-3.5 w-3.5" /> {customBgUrl ? "Change Explainer BG" : "BG Image / Video"}
+          </button>
+
+          {customBgUrl && (
+            <button
+              type="button"
+              onClick={() => setCustomBg(null)}
+              className="rounded-md border border-white/15 bg-black/40 px-2 py-1 text-[10px] text-rose-300 hover:text-rose-200"
+              title={`Remove ${customBgName}`}
+            >
+              Clear BG
+            </button>
+          )}
 
           <div className="flex items-center gap-0.5 rounded-lg border border-white/10 bg-black/40 p-0.5">
             <button
@@ -700,6 +775,8 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               directorCast={directorCast}
               activeSlotId={activeActorSlotId}
               customBgUrl={customBgUrl}
+              customBgKind={customBgKind}
+              greenScreen={greenScreen}
               onCanvasReady={handleCanvasReady}
             />
           ) : (
@@ -709,6 +786,8 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               activeSlotId={activeActorSlotId}
               stageSet={stageSet}
               customBgUrl={customBgUrl}
+              customBgKind={customBgKind}
+              greenScreen={greenScreen}
               stageProps={stageProps}
               stageAnimals={stageAnimals}
               bodyFraming={bodyFraming}
@@ -886,18 +965,18 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               </button>
             </div>
 
-            {/* 3. Action Presets */}
-            <div className="flex items-center gap-1 rounded-lg bg-black/45 p-1">
+            {/* 3. Expressive Action & Movement Bar (24 presets) */}
+            <div className="flex max-w-[540px] items-center gap-1 overflow-x-auto rounded-lg bg-black/45 p-1 no-scrollbar">
               {ACTION_LIST.map((a) => (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => setActiveActorAction(a.id)}
                   className={cn(
-                    "whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-medium transition",
+                    "whitespace-nowrap shrink-0 rounded-md px-2 py-1 text-[11px] font-medium transition",
                     (activeActor?.action ?? "live") === a.id
-                      ? "bg-white/15 text-white"
-                      : "text-slate-400 hover:text-white",
+                      ? "bg-amber-500 text-slate-950 font-semibold"
+                      : "text-slate-300 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   {a.label}
@@ -1587,7 +1666,9 @@ export function SetDesignerWorkspace({
 } = {}) {
   const setAppMode = useStore((s) => s.setMode);
   const stageSet = useStudioDirector((s) => s.stageSet);
+  const greenScreen = useStudioDirector((s) => s.greenScreen);
   const customBgUrl = useStudioDirector((s) => s.customBgUrl);
+  const customBgKind = useStudioDirector((s) => s.customBgKind);
   const customBgName = useStudioDirector((s) => s.customBgName);
   const stageProps = useStudioDirector((s) => s.stageProps);
   const stageAnimals = useStudioDirector((s) => s.stageAnimals);
@@ -1596,6 +1677,7 @@ export function SetDesignerWorkspace({
   const directorLook = useStudioDirector((s) => s.directorLook);
 
   const setStageSet = useStudioDirector((s) => s.setStageSet);
+  const setGreenScreen = useStudioDirector((s) => s.setGreenScreen);
   const setCustomBg = useStudioDirector((s) => s.setCustomBg);
   const addProp = useStudioDirector((s) => s.addProp);
   const updatePropSlot = useStudioDirector((s) => s.updatePropSlot);
@@ -1623,11 +1705,14 @@ export function SetDesignerWorkspace({
       <input
         ref={bgInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,video/*"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) setCustomBg(URL.createObjectURL(f), f.name);
+          if (f) {
+            const isVid = f.type.startsWith("video/");
+            setCustomBg(URL.createObjectURL(f), f.name, isVid ? "video" : "image");
+          }
           e.target.value = "";
         }}
       />
@@ -1687,17 +1772,31 @@ export function SetDesignerWorkspace({
           </div>
         </section>
 
-        {/* 2. Environment Sets + Custom Photo Backdrop */}
+        {/* 2. Environment Sets + Green Screen + Custom Photo/Video Backdrop */}
         <section className="mb-4 border-b border-white/10 pb-4">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between gap-1">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">Environment Set</span>
-            <button
-              type="button"
-              onClick={() => bgInputRef.current?.click()}
-              className="flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25"
-            >
-              <ImageIcon className="h-3 w-3" /> Upload Photo BG
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setGreenScreen(!greenScreen)}
+                className={cn(
+                  "rounded border px-2 py-0.5 text-[10px] font-semibold",
+                  greenScreen
+                    ? "border-emerald-400 bg-emerald-500 text-slate-950"
+                    : "border-emerald-400/40 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
+                )}
+              >
+                Green Screen
+              </button>
+              <button
+                type="button"
+                onClick={() => bgInputRef.current?.click()}
+                className="flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25"
+              >
+                <ImageIcon className="h-3 w-3" /> BG Photo/Video
+              </button>
+            </div>
           </div>
           {customBgUrl && (
             <div className="mb-2 flex items-center justify-between rounded-md border border-amber-400/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-100">
@@ -1890,6 +1989,8 @@ export function SetDesignerWorkspace({
               directorCast={directorCast}
               activeSlotId={activeActorSlotId}
               customBgUrl={customBgUrl}
+              customBgKind={customBgKind}
+              greenScreen={greenScreen}
             />
           ) : (
             <Style2DPuppet
@@ -1897,6 +1998,8 @@ export function SetDesignerWorkspace({
               activeSlotId={activeActorSlotId}
               stageSet={stageSet}
               customBgUrl={customBgUrl}
+              customBgKind={customBgKind}
+              greenScreen={greenScreen}
               stageProps={stageProps}
               stageAnimals={stageAnimals}
               bodyFraming="full"
