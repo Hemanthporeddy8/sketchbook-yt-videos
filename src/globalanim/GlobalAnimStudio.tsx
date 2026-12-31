@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Download,
   Film,
   Flag,
@@ -56,6 +59,7 @@ export const GlobalAnimStudio: React.FC = () => {
   const [inspectorTab, setInspectorTab] = useState<"map" | "routes" | "card" | "camera">("map");
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [timelineOpen, setTimelineOpen] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [exportedVideoUrl, setExportedVideoUrl] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState("Loading Natural Earth 3D globe...");
@@ -73,8 +77,18 @@ export const GlobalAnimStudio: React.FC = () => {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<GlobalEarthRenderer | null>(null);
+  const lanesRef = useRef<HTMLDivElement | null>(null);
+  const dragCueRef = useRef<{
+    kind: "move" | "resize";
+    cueId: string;
+    startClientX: number;
+    origT: number;
+    origDur: number;
+  } | null>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
+  const selectedCueIdxRef = useRef(selectedCueIdx);
+  selectedCueIdxRef.current = selectedCueIdx;
   const timeRef = useRef(time);
   timeRef.current = time;
   const playingRef = useRef(playing);
@@ -92,6 +106,19 @@ export const GlobalAnimStudio: React.FC = () => {
     const engine = new GlobalEarthRenderer(canvas);
     rendererRef.current = engine;
     engine.setAspect(projectRef.current.aspect);
+    engine.setOnCameraChange((cam) => {
+      // Automatically sync dragged/zoomed Earth angle onto the active Camera Swoop cue on the timeline!
+      const idx = selectedCueIdxRef.current;
+      setProject((prev) => ({
+        ...prev,
+        cues: prev.cues.map((c, i) =>
+          i === idx
+            ? { ...c, lat: cam.lat, lon: cam.lon, distance: cam.distance, tilt: cam.tilt }
+            : c,
+        ),
+      }));
+      setStatusMsg(`Updated cue camera (${cam.lat}°, ${cam.lon}° · zoom ${cam.distance}) on timeline`);
+    });
 
     let alive = true;
     engine
@@ -461,86 +488,364 @@ export const GlobalAnimStudio: React.FC = () => {
             )}
           </div>
 
-          {/* Transport + Camera Swoop Cue Strip */}
+          {/* Multi-Track Interactive Timeline Dock (Swoops, Flags, Jets, News) */}
           <div className="shrink-0 border-t border-white/10 bg-[#0b101d] px-3 py-2 space-y-2">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  rendererRef.current?.releaseManualCamera();
-                  setPlaying((v) => !v);
-                }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-400 text-slate-950 hover:bg-sky-300 cursor-pointer"
-                title={playing ? "Pause" : "Play 3D Globe Animation"}
-              >
-                {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPlaying(false);
-                  timeRef.current = 0;
-                  setTime(0);
-                  setSelectedCueIdx(0);
-                  rendererRef.current?.releaseManualCamera();
-                }}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 cursor-pointer"
-                title="Rewind to 0:00"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-
-              <span className="font-mono text-xs text-sky-300 w-24 shrink-0">
-                {time.toFixed(1)}s / {project.duration.toFixed(1)}s
-              </span>
-
-              <input
-                type="range"
-                min={0}
-                max={project.duration}
-                step={0.05}
-                value={time}
-                onChange={(e) => {
-                  const tVal = Number(e.target.value);
-                  setPlaying(false);
-                  timeRef.current = tVal;
-                  setTime(tVal);
-                  rendererRef.current?.releaseManualCamera();
-                }}
-                className="flex-1 accent-sky-400 cursor-pointer"
-              />
-            </div>
-
-            {/* Scene Cues (Camera Swoop Timeline) */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-              {project.cues.map((cue, idx) => (
+            {/* Transport + Selected Cue Inline Editor */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  key={cue.id}
                   type="button"
-                  onClick={() => selectCue(idx)}
-                  className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                    idx === selectedCueIdx
-                      ? "border-sky-400 bg-sky-500/20 text-white"
-                      : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"
-                  }`}
+                  onClick={() => {
+                    rendererRef.current?.releaseManualCamera();
+                    setPlaying((v) => !v);
+                  }}
+                  className="flex h-7 items-center gap-1 rounded-md bg-sky-400 px-2.5 text-[11px] font-bold text-slate-950 hover:bg-sky-300 cursor-pointer"
+                  title={playing ? "Pause" : "Play 3D Globe Animation"}
                 >
-                  <Film className="w-3 h-3 text-sky-400 shrink-0" />
-                  <span>{cue.title}</span>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    {cue.t.toFixed(0)}s
-                  </span>
+                  {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{playing ? "Pause" : "Play Timeline"}</span>
                 </button>
-              ))}
-              <button
-                type="button"
-                onClick={handleAddCue}
-                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-sky-400/40 px-2.5 py-1.5 text-[11px] font-semibold text-sky-300 hover:bg-sky-500/15 whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Add Swoop Cue</span>
-              </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlaying(false);
+                    timeRef.current = 0;
+                    setTime(0);
+                    setSelectedCueIdx(0);
+                    rendererRef.current?.releaseManualCamera();
+                  }}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 cursor-pointer"
+                  title="Rewind to 0:00"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+
+                <span className="font-mono text-xs text-sky-300 font-bold w-24 shrink-0">
+                  {time.toFixed(1)}s / {project.duration.toFixed(1)}s
+                </span>
+
+                <select
+                  value={project.duration}
+                  onChange={(e) => {
+                    const dur = Math.max(4, Number(e.target.value));
+                    setProject((p) => ({ ...p, duration: dur }));
+                  }}
+                  className="h-7 rounded-md border border-white/10 bg-black/40 px-1.5 text-[10px] text-slate-200 cursor-pointer"
+                  title="Timeline total duration"
+                >
+                  <option value={12}>12s</option>
+                  <option value={16}>16s</option>
+                  <option value={24}>24s</option>
+                  <option value={30}>30s</option>
+                  <option value={45}>45s</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={handleAddCue}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Add Swoop Cue
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTimelineOpen((v) => !v)}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 text-[10px] text-slate-300 hover:text-white cursor-pointer"
+                >
+                  {timelineOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+                  {timelineOpen ? "Hide Tracks" : "Show Tracks"}
+                </button>
+              </div>
+
+              {/* Selected Cue Timing Controls */}
+              {activeCue && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-400/35 bg-sky-500/10 px-2 py-0.5 text-[10px]">
+                  <span className="font-bold text-sky-300">CUE:</span>
+                  <input
+                    type="text"
+                    value={activeCue.title}
+                    onChange={(e) =>
+                      updateActiveCue((c) => ({ ...c, title: e.target.value }))
+                    }
+                    className="w-36 rounded bg-black/50 border border-white/15 px-1.5 py-0.5 text-[10px] text-white"
+                  />
+                  <label className="flex items-center gap-1 text-slate-300">
+                    Start
+                    <input
+                      type="number"
+                      step={0.5}
+                      min={0}
+                      max={project.duration}
+                      value={activeCue.t}
+                      onChange={(e) =>
+                        updateActiveCue((c) => ({
+                          ...c,
+                          t: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="w-12 rounded bg-black/50 border border-white/15 px-1 py-0.5 font-mono text-white"
+                    />
+                  </label>
+                  <label className="flex items-center gap-1 text-slate-300">
+                    Dur
+                    <input
+                      type="number"
+                      step={0.5}
+                      min={0.5}
+                      max={45}
+                      value={activeCue.dur}
+                      onChange={(e) => {
+                        const durVal = Math.max(0.5, Number(e.target.value) || 1);
+                        setProject((prev) => {
+                          const cues = prev.cues.map((c, i) =>
+                            i === selectedCueIdx ? { ...c, dur: durVal } : c,
+                          );
+                          const mx = cues.reduce((m, c) => Math.max(m, c.t + c.dur), prev.duration);
+                          return { ...prev, duration: Math.ceil(mx), cues };
+                        });
+                      }}
+                      className="w-12 rounded bg-black/50 border border-white/15 px-1 py-0.5 font-mono text-white"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextEnd = project.cues.reduce((mx, c) => Math.max(mx, c.t + c.dur), 0);
+                      const copyCue: GlobeCue = {
+                        ...JSON.parse(JSON.stringify(activeCue)),
+                        id: `cue-${Date.now()}`,
+                        t: nextEnd,
+                        title: `${activeCue.title} (Copy)`,
+                      };
+                      setProject((p) => ({
+                        ...p,
+                        duration: Math.max(p.duration, Math.ceil(nextEnd + copyCue.dur)),
+                        cues: [...p.cues, copyCue],
+                      }));
+                      setSelectedCueIdx(project.cues.length);
+                    }}
+                    className="rounded p-1 text-sky-300 hover:bg-white/10 cursor-pointer"
+                    title="Duplicate selected cue"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                  {project.cues.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProject((prev) => ({
+                          ...prev,
+                          cues: prev.cues.filter((_, i) => i !== selectedCueIdx),
+                        }));
+                        setSelectedCueIdx(Math.max(0, selectedCueIdx - 1));
+                      }}
+                      className="rounded p-1 text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                      title="Delete cue"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
+
+            {timelineOpen && (
+              <div className="flex pt-0.5">
+                {/* Left Track Names */}
+                <div className="w-20 shrink-0 space-y-1 pr-2 text-[10px]">
+                  <div className="h-4 text-[9px] font-mono uppercase text-slate-500">Tracks</div>
+                  <div className="flex h-6 items-center gap-1 rounded bg-sky-500/15 border border-sky-400/25 px-1.5 font-bold text-sky-200">
+                    <Film className="w-3 h-3 text-sky-400 shrink-0" /> Swoop
+                  </div>
+                  <div className="flex h-5 items-center gap-1 rounded bg-emerald-500/10 border border-emerald-400/20 px-1.5 font-semibold text-emerald-200">
+                    <Flag className="w-2.5 h-2.5 text-emerald-400 shrink-0" /> Flags
+                  </div>
+                  <div className="flex h-5 items-center gap-1 rounded bg-amber-500/10 border border-amber-400/20 px-1.5 font-semibold text-amber-200">
+                    <Plane className="w-2.5 h-2.5 text-amber-400 shrink-0" /> Jets
+                  </div>
+                  <div className="flex h-5 items-center gap-1 rounded bg-rose-500/10 border border-rose-400/20 px-1.5 font-semibold text-rose-200">
+                    <Newspaper className="w-2.5 h-2.5 text-rose-400 shrink-0" /> News
+                  </div>
+                </div>
+
+                {/* Synchronized Scrubber & Track Bars */}
+                <div
+                  ref={lanesRef}
+                  onPointerDown={(e) => {
+                    const el = lanesRef.current;
+                    if (!el) return;
+                    const rect = el.getBoundingClientRect();
+                    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+                    const tVal = Math.round(frac * project.duration * 10) / 10;
+                    setPlaying(false);
+                    timeRef.current = tVal;
+                    setTime(tVal);
+                    const cIdx = project.cues.findIndex((c) => tVal >= c.t && tVal < c.t + c.dur);
+                    if (cIdx >= 0) setSelectedCueIdx(cIdx);
+                    rendererRef.current?.releaseManualCamera();
+                  }}
+                  className="relative flex-1 cursor-pointer select-none space-y-1 overflow-hidden"
+                >
+                  {/* Time Ruler */}
+                  <div className="relative h-4 border-b border-white/10">
+                    {Array.from({ length: Math.floor(project.duration / 2) + 1 }).map((_, k) => {
+                      const sec = k * 2;
+                      return (
+                        <span
+                          key={sec}
+                          className="absolute top-0 -translate-x-1/2 text-[9px] font-mono text-slate-500"
+                          style={{ left: `${(sec / Math.max(1, project.duration)) * 100}%` }}
+                        >
+                          {sec}s
+                        </span>
+                      );
+                    })}
+                  </div>
+
+                  {/* Helper to drag/resize cue blocks cleanly */}
+                  {(() => {
+                    const beginCueDrag = (
+                      e: React.PointerEvent,
+                      cue: GlobeCue,
+                      idx: number,
+                      kind: "move" | "resize",
+                    ) => {
+                      e.stopPropagation();
+                      selectCue(idx);
+                      dragCueRef.current = {
+                        kind,
+                        cueId: cue.id,
+                        startClientX: e.clientX,
+                        origT: cue.t,
+                        origDur: cue.dur,
+                      };
+                      const onMove = (ev: PointerEvent) => {
+                        const d = dragCueRef.current;
+                        const el = lanesRef.current;
+                        if (!d || !el) return;
+                        const rect = el.getBoundingClientRect();
+                        const dt = ((ev.clientX - d.startClientX) / Math.max(1, rect.width)) * projectRef.current.duration;
+                        if (d.kind === "move") {
+                          const nt = Math.max(0, Math.round((d.origT + dt) * 10) / 10);
+                          setProject((prev) => ({
+                            ...prev,
+                            cues: prev.cues.map((c) => (c.id === d.cueId ? { ...c, t: nt } : c)),
+                          }));
+                          timeRef.current = nt;
+                          setTime(nt);
+                        } else {
+                          const nd = Math.max(0.5, Math.round((d.origDur + dt) * 10) / 10);
+                          setProject((prev) => {
+                            const cues = prev.cues.map((c) => (c.id === d.cueId ? { ...c, dur: nd } : c));
+                            const mx = cues.reduce((m, c) => Math.max(m, c.t + c.dur), prev.duration);
+                            return { ...prev, duration: Math.ceil(mx), cues };
+                          });
+                        }
+                      };
+                      const onUp = () => {
+                        dragCueRef.current = null;
+                        window.removeEventListener("pointermove", onMove);
+                        window.removeEventListener("pointerup", onUp);
+                      };
+                      window.addEventListener("pointermove", onMove);
+                      window.addEventListener("pointerup", onUp);
+                    };
+
+                    const renderRow = (
+                      rowHeightCls: string,
+                      getLabel: (c: GlobeCue) => string,
+                      onPickTab: "map" | "routes" | "card" | "camera",
+                      activeCls: string,
+                      idleCls: string,
+                      draggable: boolean,
+                    ) => (
+                      <div className={`relative ${rowHeightCls} rounded bg-black/45 border border-white/5`}>
+                        {project.cues.map((cue, idx) => {
+                          const left = (cue.t / Math.max(1, project.duration)) * 100;
+                          const width = Math.max(4, (cue.dur / Math.max(1, project.duration)) * 100);
+                          const isSel = idx === selectedCueIdx;
+                          const lbl = getLabel(cue);
+                          if (!lbl) return null;
+                          return (
+                            <div
+                              key={`${onPickTab}-${cue.id}`}
+                              onPointerDown={(e) => {
+                                setInspectorTab(onPickTab);
+                                if (draggable) beginCueDrag(e, cue, idx, "move");
+                                else {
+                                  e.stopPropagation();
+                                  selectCue(idx);
+                                }
+                              }}
+                              className={`group absolute top-0.5 bottom-0.5 flex items-center justify-between rounded px-1.5 text-[10px] font-bold overflow-hidden ${
+                                draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
+                              } ${isSel ? activeCls : idleCls}`}
+                              style={{ left: `${left}%`, width: `${width}%` }}
+                              title={`${lbl} (${cue.t.toFixed(1)}s–${(cue.t + cue.dur).toFixed(1)}s)`}
+                            >
+                              <span className="truncate pointer-events-none">{lbl}</span>
+                              {draggable && (
+                                <div
+                                  onPointerDown={(e) => beginCueDrag(e, cue, idx, "resize")}
+                                  className="h-full w-2 shrink-0 cursor-ew-resize bg-black/25 opacity-60 group-hover:opacity-100 rounded-r"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+
+                    return (
+                      <>
+                        {renderRow(
+                          "h-6",
+                          (c) => `${c.title} (${c.lat.toFixed(0)}°,${c.lon.toFixed(0)}°)`,
+                          "camera",
+                          "bg-sky-400 text-slate-950 ring-2 ring-white",
+                          "bg-sky-600/80 text-white hover:bg-sky-500",
+                          true,
+                        )}
+                        {renderRow(
+                          "h-5",
+                          (c) => c.highlights.map((h) => h.iso).join(", "),
+                          "map",
+                          "bg-emerald-400 text-slate-950",
+                          "bg-emerald-700/75 text-emerald-100 hover:bg-emerald-600/80",
+                          false,
+                        )}
+                        {renderRow(
+                          "h-5",
+                          (c) => c.arcs.map((a) => `${a.fromLabel}→${a.toLabel}`).join(", "),
+                          "routes",
+                          "bg-amber-400 text-slate-950",
+                          "bg-amber-600/75 text-amber-50 hover:bg-amber-500/80",
+                          false,
+                        )}
+                        {renderRow(
+                          "h-5",
+                          (c) => (c.newsCard.enabled ? c.newsCard.tag || "NEWS" : c.caption),
+                          "card",
+                          "bg-rose-400 text-slate-950",
+                          "bg-rose-700/75 text-rose-100 hover:bg-rose-600/80",
+                          false,
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  {/* Playhead Vertical Line */}
+                  <div
+                    className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-amber-400 shadow-[0_0_8px_#f59e0b]"
+                    style={{ left: `${Math.min(100, (time / Math.max(1, project.duration)) * 100)}%` }}
+                  >
+                    <div className="absolute -left-1.5 top-0 h-2.5 w-3.5 rounded-b bg-amber-400" />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

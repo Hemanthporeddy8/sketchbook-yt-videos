@@ -1,10 +1,12 @@
 import React, { useRef } from "react";
-import { Copy, Pause, Play, Plus, Repeat, RotateCcw, Trash2 } from "lucide-react";
+import { Camera, Copy, Pause, Play, Plus, Repeat, RotateCcw, Trash2 } from "lucide-react";
 import {
   liveDirectorTimeline,
   useStudioDirector,
   type DirectorActionClip,
+  type DirectorCameraClip,
 } from "./studioDirectorStore";
+import type { DirectorCameraId } from "./Mocap3DStage";
 import type { ActionPreset } from "./stageExtras";
 import { cn } from "../utils/cn";
 
@@ -35,6 +37,17 @@ export const DIRECTOR_ACTION_OPTIONS: { id: ActionPreset; label: string }[] = [
   { id: "sit", label: "Sit" },
 ];
 
+const CAMERA_OPTIONS: { id: DirectorCameraId; label: string }[] = [
+  { id: "face", label: "Face Close" },
+  { id: "closeup", label: "Chest Close" },
+  { id: "ots", label: "Over-Shoulder" },
+  { id: "wide", label: "Wide Cast" },
+  { id: "hero", label: "Low Hero" },
+  { id: "drone", label: "High Drone" },
+  { id: "side", label: "Side Cut" },
+  { id: "orbit360", label: "360° Orbit" },
+];
+
 export interface DirectorTimelineActor {
   slotId: string;
   name: string;
@@ -46,11 +59,13 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
   actors,
 }) => {
   const actionClips = useStudioDirector((s) => s.actionClips);
+  const cameraClips = useStudioDirector((s) => s.cameraClips);
   const timelineDuration = useStudioDirector((s) => s.timelineDuration);
   const timelinePlaying = useStudioDirector((s) => s.timelinePlaying);
   const timelineTime = useStudioDirector((s) => s.timelineTime);
   const timelineLoop = useStudioDirector((s) => s.timelineLoop);
   const selectedClipId = useStudioDirector((s) => s.selectedClipId);
+  const selectedCamClipId = useStudioDirector((s) => s.selectedCamClipId);
   const activeActorSlotId = useStudioDirector((s) => s.activeActorSlotId);
 
   const addActionClip = useStudioDirector((s) => s.addActionClip);
@@ -58,6 +73,11 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
   const deleteActionClip = useStudioDirector((s) => s.deleteActionClip);
   const clearActionClips = useStudioDirector((s) => s.clearActionClips);
   const selectActionClip = useStudioDirector((s) => s.selectActionClip);
+
+  const updateCameraClip = useStudioDirector((s) => s.updateCameraClip);
+  const deleteCameraClip = useStudioDirector((s) => s.deleteCameraClip);
+  const selectCameraClip = useStudioDirector((s) => s.selectCameraClip);
+
   const setTimelinePlaying = useStudioDirector((s) => s.setTimelinePlaying);
   const setTimelineTime = useStudioDirector((s) => s.setTimelineTime);
   const setTimelineDuration = useStudioDirector((s) => s.setTimelineDuration);
@@ -66,6 +86,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
 
   const lanesRef = useRef<HTMLDivElement | null>(null);
   const dragInfoRef = useRef<{
+    track: "action" | "camera";
     kind: "move" | "resize";
     clipId: string;
     startClientX: number;
@@ -75,6 +96,8 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
 
   const selectedClip: DirectorActionClip | null =
     actionClips.find((c) => c.id === selectedClipId) ?? null;
+  const selectedCamClip: DirectorCameraClip | null =
+    cameraClips.find((c) => c.id === selectedCamClipId) ?? null;
 
   const activeActor = actors.find((a) => a.slotId === activeActorSlotId) ?? actors[0];
 
@@ -87,7 +110,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
     setTimelineTime(Math.round(frac * timelineDuration * 10) / 10);
   };
 
-  const onClipPointerDown = (
+  const onActionClipPointerDown = (
     e: React.PointerEvent,
     clip: DirectorActionClip,
     kind: "move" | "resize",
@@ -97,14 +120,30 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
     setActiveActorSlot(clip.slotId);
     setTimelinePlaying(false);
     setTimelineTime(clip.startSec);
-    dragInfoRef.current = {
-      kind,
-      clipId: clip.id,
-      startClientX: e.clientX,
-      origStart: clip.startSec,
-      origDur: clip.durationSec,
-    };
+    startDrag("action", kind, clip.id, e.clientX, clip.startSec, clip.durationSec);
+  };
 
+  const onCamClipPointerDown = (
+    e: React.PointerEvent,
+    clip: DirectorCameraClip,
+    kind: "move" | "resize",
+  ) => {
+    e.stopPropagation();
+    selectCameraClip(clip.id);
+    setTimelinePlaying(false);
+    setTimelineTime(clip.startSec);
+    startDrag("camera", kind, clip.id, e.clientX, clip.startSec, clip.durationSec);
+  };
+
+  const startDrag = (
+    track: "action" | "camera",
+    kind: "move" | "resize",
+    clipId: string,
+    startClientX: number,
+    origStart: number,
+    origDur: number,
+  ) => {
+    dragInfoRef.current = { track, kind, clipId, startClientX, origStart, origDur };
     const onMove = (ev: PointerEvent) => {
       const d = dragInfoRef.current;
       const el = lanesRef.current;
@@ -116,14 +155,15 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
           0,
           Math.min(timelineDuration - 0.5, Math.round((d.origStart + dtSec) * 10) / 10),
         );
-        updateActionClip(d.clipId, { startSec: nextStart });
+        if (d.track === "action") updateActionClip(d.clipId, { startSec: nextStart });
+        else updateCameraClip(d.clipId, { startSec: nextStart });
         setTimelineTime(nextStart);
       } else {
         const nextDur = Math.max(0.5, Math.round((d.origDur + dtSec) * 10) / 10);
-        updateActionClip(d.clipId, { durationSec: nextDur });
+        if (d.track === "action") updateActionClip(d.clipId, { durationSec: nextDur });
+        else updateCameraClip(d.clipId, { durationSec: nextDur });
       }
     };
-
     const onUp = () => {
       dragInfoRef.current = null;
       window.removeEventListener("pointermove", onMove);
@@ -137,7 +177,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
 
   return (
     <div className="w-full max-w-[min(1260px,98vw)] rounded-xl border border-white/10 bg-[#0d111a] p-2 text-[11px] text-slate-200 shadow-inner">
-      {/* Top Timeline Transport & Selected Clip Inspector */}
+      {/* Top Timeline Transport & Selected Clip / Camera Inspector */}
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -148,7 +188,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
               setTimelinePlaying(!timelinePlaying);
             }}
             className="flex h-7 items-center gap-1 rounded-md bg-amber-500 px-2.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
-            title="Play all character actions along the timeline"
+            title="Play all character actions & camera angles along the timeline"
           >
             {timelinePlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
             <span>{timelinePlaying ? "Pause" : "Play Timeline"}</span>
@@ -216,7 +256,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
           )}
         </div>
 
-        {/* Right: Active Selected Clip Editor */}
+        {/* Selected Clip OR Selected Camera Keyframe Editor */}
         {selectedClip ? (
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-0.5">
             <span className="text-[10px] font-bold text-amber-300 uppercase">Clip:</span>
@@ -289,28 +329,94 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
               <Trash2 className="h-3 w-3" />
             </button>
           </div>
+        ) : selectedCamClip ? (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-sky-400/40 bg-sky-500/10 px-2 py-0.5">
+            <span className="text-[10px] font-bold text-sky-300 uppercase">Cam:</span>
+            <select
+              value={selectedCamClip.camId}
+              onChange={(e) => {
+                const v = e.target.value as DirectorCameraId | "custom";
+                const lbl = CAMERA_OPTIONS.find((x) => x.id === v)?.label ?? selectedCamClip.label;
+                updateCameraClip(selectedCamClip.id, { camId: v, label: lbl });
+              }}
+              className="rounded bg-[#141925] border border-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white cursor-pointer"
+            >
+              {CAMERA_OPTIONS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+              {selectedCamClip.camId === "custom" && (
+                <option value="custom">{selectedCamClip.label}</option>
+              )}
+            </select>
+            <label className="flex items-center gap-1 text-[10px] text-slate-300">
+              Start
+              <input
+                type="number"
+                step={0.5}
+                min={0}
+                max={timelineDuration}
+                value={selectedCamClip.startSec}
+                onChange={(e) =>
+                  updateCameraClip(selectedCamClip.id, {
+                    startSec: Math.max(0, Number(e.target.value) || 0),
+                  })
+                }
+                className="w-12 rounded bg-black/50 border border-white/15 px-1 py-0.5 text-[10px] font-mono text-white"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-[10px] text-slate-300">
+              Dur
+              <input
+                type="number"
+                step={0.5}
+                min={0.5}
+                max={60}
+                value={selectedCamClip.durationSec}
+                onChange={(e) =>
+                  updateCameraClip(selectedCamClip.id, {
+                    durationSec: Math.max(0.5, Number(e.target.value) || 1),
+                  })
+                }
+                className="w-12 rounded bg-black/50 border border-white/15 px-1 py-0.5 text-[10px] font-mono text-white"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => deleteCameraClip(selectedCamClip.id)}
+              className="rounded p-1 text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+              title="Delete camera clip"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          </div>
         ) : (
           <div className="flex items-center gap-2 text-[10px] text-slate-400">
-            <span>Click any clip to edit, drag to move, drag right edge to resize</span>
+            <span>Orbit/zoom stage to auto-save camera angle at playhead</span>
             {actionClips.length > 0 && (
               <button
                 type="button"
                 onClick={clearActionClips}
                 className="text-rose-400/80 hover:text-rose-300 cursor-pointer"
               >
-                Clear All
+                Clear Actions
               </button>
             )}
           </div>
         )}
       </div>
 
-      {/* Per-Character Track Lanes + Draggable Action Clips + Playhead */}
+      {/* Camera Track + Per-Character Track Lanes */}
       <div className="flex">
         {/* Track Labels Column */}
         <div className="w-24 shrink-0 space-y-1 pr-2">
           <div className="h-4 text-[9px] font-mono uppercase tracking-wider text-slate-500">
-            Cast Tracks
+            Tracks
+          </div>
+          <div className="flex h-6 items-center gap-1.5 rounded border border-sky-400/30 bg-sky-500/10 px-1.5 text-[10px] font-bold text-sky-200">
+            <Camera className="h-3 w-3 text-sky-400 shrink-0" />
+            <span className="truncate">Camera</span>
           </div>
           {actors.map((actor) => (
             <button
@@ -356,6 +462,41 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
             })}
           </div>
 
+          {/* Camera Keyframe Track */}
+          <div className="relative h-6 rounded bg-black/50 border border-sky-400/20">
+            {cameraClips.map((c) => {
+              const left = (c.startSec / Math.max(1, timelineDuration)) * 100;
+              const width = Math.max(
+                4,
+                (c.durationSec / Math.max(1, timelineDuration)) * 100,
+              );
+              const isSel = c.id === selectedCamClipId;
+              return (
+                <div
+                  key={c.id}
+                  onPointerDown={(e) => onCamClipPointerDown(e, c, "move")}
+                  className={cn(
+                    "group absolute top-0.5 bottom-0.5 flex items-center justify-between rounded px-1.5 text-[10px] font-bold overflow-hidden cursor-grab active:cursor-grabbing",
+                    isSel
+                      ? "bg-sky-300 text-slate-950 ring-2 ring-white"
+                      : c.camId === "custom"
+                        ? "bg-cyan-600/85 text-white hover:bg-cyan-500"
+                        : "bg-sky-600/80 text-white hover:bg-sky-500",
+                  )}
+                  style={{ left: `${left}%`, width: `${width}%` }}
+                  title={`${c.label} (${c.startSec}s – ${(c.startSec + c.durationSec).toFixed(1)}s)`}
+                >
+                  <span className="truncate pointer-events-none">{c.label}</span>
+                  <div
+                    onPointerDown={(e) => onCamClipPointerDown(e, c, "resize")}
+                    className="h-full w-2 shrink-0 cursor-ew-resize bg-black/25 opacity-60 group-hover:opacity-100 rounded-r"
+                    title="Drag to resize camera hold"
+                  />
+                </div>
+              );
+            })}
+          </div>
+
           {/* Actor Clip Rows */}
           {actors.map((actor) => {
             const laneClips = actionClips.filter((c) => c.slotId === actor.slotId);
@@ -374,7 +515,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
                   return (
                     <div
                       key={clip.id}
-                      onPointerDown={(e) => onClipPointerDown(e, clip, "move")}
+                      onPointerDown={(e) => onActionClipPointerDown(e, clip, "move")}
                       className={cn(
                         "group absolute top-0.5 bottom-0.5 flex items-center justify-between rounded px-1.5 text-[10px] font-bold capitalize overflow-hidden cursor-grab active:cursor-grabbing",
                         isSel
@@ -386,7 +527,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
                     >
                       <span className="truncate pointer-events-none">{clip.action}</span>
                       <div
-                        onPointerDown={(e) => onClipPointerDown(e, clip, "resize")}
+                        onPointerDown={(e) => onActionClipPointerDown(e, clip, "resize")}
                         className="h-full w-2 shrink-0 cursor-ew-resize bg-black/25 opacity-60 group-hover:opacity-100 rounded-r"
                         title="Drag to resize duration"
                       />
@@ -397,7 +538,7 @@ export const DirectorTimelineDock: React.FC<{ actors: DirectorTimelineActor[] }>
             );
           })}
 
-          {/* Vertical Red/Amber Playhead */}
+          {/* Vertical Playhead */}
           <div
             className="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-amber-400 shadow-[0_0_8px_#f59e0b]"
             style={{ left: playheadPct }}

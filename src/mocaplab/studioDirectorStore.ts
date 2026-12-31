@@ -56,6 +56,23 @@ export interface DirectorActionClip {
   durationSec: number;
 }
 
+export interface DirectorCameraOrbit {
+  yaw: number;
+  pitch: number;
+  dist: number;
+  panX: number;
+  panY: number;
+}
+
+export interface DirectorCameraClip {
+  id: string;
+  startSec: number;
+  durationSec: number;
+  label: string;
+  camId: DirectorCameraId | "custom";
+  orbit?: DirectorCameraOrbit;
+}
+
 const STORAGE_KEY = "pixelstage_director_v1";
 
 export const STARTER_CHARACTERS: CustomCharacter[] = [
@@ -400,6 +417,21 @@ export function resolveClipActionAtTime(
   return matched ? matched.action : fallback;
 }
 
+export function resolveCameraClipAtTime(
+  t: number,
+  clips: DirectorCameraClip[],
+): DirectorCameraClip | null {
+  if (clips.length === 0) return null;
+  let matched: DirectorCameraClip | null = null;
+  for (let i = 0; i < clips.length; i++) {
+    const c = clips[i];
+    if (t >= c.startSec - 0.001 && t < c.startSec + c.durationSec) {
+      if (!matched || c.startSec >= matched.startSec) matched = c;
+    }
+  }
+  return matched;
+}
+
 let idSeq = 100;
 const nextId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${idSeq++}`;
 
@@ -421,14 +453,16 @@ export interface StudioDirectorState {
   customBgName: string;
   stageProps: StagePropItem[];
 
-  // Interactive Character Action Timeline
+  // Interactive Character Action & Camera Timeline
   actionClips: DirectorActionClip[];
+  cameraClips: DirectorCameraClip[];
   timelineDuration: number;
   timelinePlaying: boolean;
   timelineTime: number;
   timelineLoop: boolean;
   timelineFollowsPlayhead: boolean;
   selectedClipId: string | null;
+  selectedCamClipId: string | null;
   stageAnimals: StageCastItem[];
   savedPresets: SavedScenePreset[];
 
@@ -462,12 +496,19 @@ export interface StudioDirectorState {
   setScreenMedia: (url: string | null, name?: string, kind?: "image" | "video") => void;
   setCustomBg: (url: string | null, name?: string, kind?: "image" | "video") => void;
 
-  // Timeline Actions
+  // Timeline Actions & Camera Keyframes
   addActionClip: (slotId: string, action: ActionPreset, startSec?: number, durationSec?: number) => DirectorActionClip;
   updateActionClip: (id: string, patch: Partial<DirectorActionClip>) => void;
   deleteActionClip: (id: string) => void;
   clearActionClips: () => void;
   selectActionClip: (id: string | null) => void;
+  upsertCameraKeyframeAt: (
+    startSec: number,
+    data: { camId: DirectorCameraId | "custom"; label: string; orbit?: DirectorCameraOrbit; durationSec?: number },
+  ) => DirectorCameraClip;
+  updateCameraClip: (id: string, patch: Partial<DirectorCameraClip>) => void;
+  deleteCameraClip: (id: string) => void;
+  selectCameraClip: (id: string | null) => void;
   setTimelinePlaying: (playing: boolean) => void;
   setTimelineTime: (t: number) => void;
   setTimelineDuration: (dur: number) => void;
@@ -539,12 +580,18 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
     { id: "clip-init-6", slotId: "slot-2", action: "thumbsup", startSec: 6, durationSec: 3.5 },
     { id: "clip-init-7", slotId: "slot-2", action: "dance", startSec: 11, durationSec: 5 },
   ],
+  cameraClips: [
+    { id: "cam-init-1", startSec: 0, durationSec: 5.5, label: "Wide Cast", camId: "wide" },
+    { id: "cam-init-2", startSec: 5.5, durationSec: 5.5, label: "Chest Close", camId: "closeup" },
+    { id: "cam-init-3", startSec: 11, durationSec: 5, label: "Wide Cast", camId: "wide" },
+  ],
   timelineDuration: 16,
   timelinePlaying: false,
   timelineTime: 0,
   timelineLoop: true,
   timelineFollowsPlayhead: false,
   selectedClipId: null,
+  selectedCamClipId: null,
 
   directorLook: "pbr",
   steppedFps: true,
@@ -719,7 +766,67 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
 
   clearActionClips: () => set({ actionClips: [], selectedClipId: null, timelineFollowsPlayhead: false }),
 
-  selectActionClip: (selectedClipId) => set({ selectedClipId }),
+  selectActionClip: (selectedClipId) => set({ selectedClipId, selectedCamClipId: null }),
+
+  upsertCameraKeyframeAt: (startSec, data) => {
+    const st = get();
+    const t = Math.max(0, Math.round(startSec * 10) / 10);
+    // Update active camera clip under/near t (within +-0.45s OR currently selected if playhead sits inside it)
+    const idx = st.cameraClips.findIndex(
+      (c) =>
+        Math.abs(c.startSec - t) <= 0.45 ||
+        (st.selectedCamClipId === c.id && t >= c.startSec && t < c.startSec + c.durationSec),
+    );
+    let resultClip: DirectorCameraClip;
+    let nextClips: DirectorCameraClip[];
+    if (idx >= 0) {
+      resultClip = {
+        ...st.cameraClips[idx],
+        camId: data.camId,
+        label: data.label,
+        orbit: data.orbit,
+      };
+      nextClips = st.cameraClips.map((c, i) => (i === idx ? resultClip : c));
+    } else {
+      const dur = Math.max(1, data.durationSec ?? Math.min(4, st.timelineDuration - t || 3));
+      resultClip = {
+        id: nextId("cam"),
+        startSec: t,
+        durationSec: dur,
+        label: data.label,
+        camId: data.camId,
+        orbit: data.orbit,
+      };
+      nextClips = [...st.cameraClips, resultClip].sort((a, b) => a.startSec - b.startSec);
+    }
+    const maxEnd = nextClips.reduce((mx, c) => Math.max(mx, c.startSec + c.durationSec), st.timelineDuration);
+    liveDirectorTimeline.duration = Math.ceil(maxEnd);
+    set({
+      cameraClips: nextClips,
+      timelineDuration: Math.ceil(maxEnd),
+      selectedCamClipId: resultClip.id,
+      selectedClipId: null,
+      timelineFollowsPlayhead: true,
+    });
+    return resultClip;
+  },
+
+  updateCameraClip: (id, patch) =>
+    set((st) => {
+      const next = st.cameraClips.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      const maxEnd = next.reduce((mx, c) => Math.max(mx, c.startSec + c.durationSec), 12);
+      const dur = Math.max(st.timelineDuration, Math.ceil(maxEnd));
+      liveDirectorTimeline.duration = dur;
+      return { cameraClips: next, timelineDuration: dur };
+    }),
+
+  deleteCameraClip: (id) =>
+    set((st) => ({
+      cameraClips: st.cameraClips.filter((c) => c.id !== id),
+      selectedCamClipId: st.selectedCamClipId === id ? null : st.selectedCamClipId,
+    })),
+
+  selectCameraClip: (selectedCamClipId) => set({ selectedCamClipId, selectedClipId: null }),
 
   setTimelinePlaying: (timelinePlaying) => {
     liveDirectorTimeline.playing = timelinePlaying;
@@ -835,7 +942,23 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
 
   setDirectorLook: (directorLook) => set({ directorLook }),
   setSteppedFps: (steppedFps) => set({ steppedFps }),
-  setDirectorCam: (directorCam) => set({ directorCam }),
+  setDirectorCam: (directorCam) => {
+    const labels: Record<DirectorCameraId, string> = {
+      face: "Face Close",
+      closeup: "Chest Close",
+      ots: "Over-Shoulder",
+      wide: "Wide Cast",
+      hero: "Low Hero",
+      drone: "High Drone",
+      side: "Side Cut",
+      orbit360: "360° Orbit",
+    };
+    set({ directorCam });
+    get().upsertCameraKeyframeAt(get().timelineTime, {
+      camId: directorCam,
+      label: labels[directorCam] ?? directorCam,
+    });
+  },
   setBodyFraming: (bodyFraming) => set({ bodyFraming }),
   setFrameRatio: (frameRatio) => set({ frameRatio }),
   setPuppetFx: (puppetFx) => set({ puppetFx }),

@@ -230,7 +230,8 @@ export class GlobalEarthRenderer {
   private currentDist = 22.0;
   private currentTilt = 0.45;
   private manualOverride = false;
-  private dragState: { x: number; y: number } | null = null;
+  private dragState: { x: number; y: number; moved: boolean } | null = null;
+  private onCameraChangeCb: ((cam: { lat: number; lon: number; distance: number; tilt: number }) => void) | null = null;
   private disposed = false;
 
   private cardImgs = new Map<string, HTMLImageElement>();
@@ -686,6 +687,12 @@ export class GlobalEarthRenderer {
     };
   }
 
+  public setOnCameraChange(
+    cb: ((cam: { lat: number; lon: number; distance: number; tilt: number }) => void) | null,
+  ): void {
+    this.onCameraChangeCb = cb;
+  }
+
   public releaseManualCamera(): void {
     this.manualOverride = false;
   }
@@ -955,7 +962,7 @@ export class GlobalEarthRenderer {
   }
 
   private onPointerDown = (e: PointerEvent) => {
-    this.dragState = { x: e.clientX, y: e.clientY };
+    this.dragState = { x: e.clientX, y: e.clientY, moved: false };
     this.manualOverride = true;
   };
 
@@ -963,7 +970,8 @@ export class GlobalEarthRenderer {
     if (!this.dragState) return;
     const dx = e.clientX - this.dragState.x;
     const dy = e.clientY - this.dragState.y;
-    this.dragState = { x: e.clientX, y: e.clientY };
+    const moved = this.dragState.moved || Math.hypot(dx, dy) > 2;
+    this.dragState = { x: e.clientX, y: e.clientY, moved };
     const sens = Math.max(0.08, (this.currentDist - EARTH_RADIUS) * 0.036);
     this.currentLon -= dx * sens;
     if (this.currentLon > 180) this.currentLon -= 360;
@@ -972,6 +980,9 @@ export class GlobalEarthRenderer {
   };
 
   private onPointerUp = () => {
+    if (this.dragState?.moved) {
+      this.onCameraChangeCb?.(this.getCurrentCamera());
+    }
     this.dragState = null;
   };
 
@@ -980,6 +991,7 @@ export class GlobalEarthRenderer {
     this.manualOverride = true;
     const factor = e.deltaY > 0 ? 1.07 : 0.93;
     this.currentDist = THREE.MathUtils.clamp(this.currentDist * factor, 12.6, 36.0);
+    this.onCameraChangeCb?.(this.getCurrentCamera());
   };
 
   private attachEvents(): void {

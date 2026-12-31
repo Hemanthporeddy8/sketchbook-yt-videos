@@ -16,6 +16,7 @@ import {
 import {
   liveDirectorTimeline,
   liveStageMove,
+  resolveCameraClipAtTime,
   resolveClipActionAtTime,
   useStudioDirector,
   type GreenScreenMode,
@@ -251,6 +252,7 @@ export function Mocap3DStage({
     panX: 0,
     panY: 0,
     dragging: false,
+    didDrag: false,
     panMode: false,
     lastX: 0,
     lastY: 0,
@@ -259,6 +261,15 @@ export function Mocap3DStage({
   useEffect(() => {
     freeOrbitRef.current.active = false;
   }, [directorCam, camResetToken]);
+
+  // Clear temporary freeOrbit override whenever timeline playhead moves or plays so Camera Track replays saved angles!
+  const timelineTime = useStudioDirector((s) => s.timelineTime);
+  const timelinePlaying = useStudioDirector((s) => s.timelinePlaying);
+  useEffect(() => {
+    if (!freeOrbitRef.current.dragging) {
+      freeOrbitRef.current.active = false;
+    }
+  }, [timelineTime, timelinePlaying]);
 
   const propsRef = useRef({
     steppedFps,
@@ -343,6 +354,7 @@ export function Mocap3DStage({
         fo.active = true;
       }
       fo.dragging = true;
+      fo.didDrag = false;
       fo.panMode = e.button === 2 || e.shiftKey;
       fo.lastX = e.clientX;
       fo.lastY = e.clientY;
@@ -359,6 +371,7 @@ export function Mocap3DStage({
       if (!fo.dragging) return;
       const dx = e.clientX - fo.lastX;
       const dy = e.clientY - fo.lastY;
+      if (Math.hypot(dx, dy) > 1.5) fo.didDrag = true;
       fo.lastX = e.clientX;
       fo.lastY = e.clientY;
       if (fo.panMode) {
@@ -371,9 +384,30 @@ export function Mocap3DStage({
       }
     };
 
+    const commitOrbitToTimeline = () => {
+      if (variant !== "directorLot") return;
+      const fo = freeOrbitRef.current;
+      const deg = Math.round(THREE.MathUtils.radToDeg(fo.yaw) % 360);
+      useStudioDirector.getState().upsertCameraKeyframeAt(liveDirectorTimeline.time, {
+        camId: "custom",
+        label: `Orbit ${deg}°`,
+        orbit: {
+          yaw: Number(fo.yaw.toFixed(3)),
+          pitch: Number(fo.pitch.toFixed(3)),
+          dist: Number(fo.dist.toFixed(2)),
+          panX: Number(fo.panX.toFixed(2)),
+          panY: Number(fo.panY.toFixed(2)),
+        },
+      });
+    };
+
     const onPointerUp = () => {
-      freeOrbitRef.current.dragging = false;
+      const fo = freeOrbitRef.current;
+      const shouldCommit = fo.dragging && fo.didDrag;
+      fo.dragging = false;
+      fo.didDrag = false;
       renderer.domElement.style.cursor = "grab";
+      if (shouldCommit) commitOrbitToTimeline();
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -392,6 +426,7 @@ export function Mocap3DStage({
         fo.active = true;
       }
       fo.dist = THREE.MathUtils.clamp(fo.dist * (e.deltaY > 0 ? 1.09 : 0.91), 0.9, 10.5);
+      commitOrbitToTimeline();
     };
 
     const onCtxMenu = (e: MouseEvent) => e.preventDefault();
@@ -1078,17 +1113,31 @@ export function Mocap3DStage({
         }
       }
 
-      // Smoothly damp 360° Free-Style Orbit, Orbit360 Turntable, & Director Lot cameras
+      // Smoothly damp 360° Free-Style Orbit, Timeline Camera Track Keyframes, Orbit360 Turntable, & Director Lot cameras
       const isFull = propsRef.current.bodyFraming === "full";
       const fo = freeOrbitRef.current;
-      if (fo.active) {
-        const tx = activeWorldX + fo.panX;
-        const ty = (isFull ? 1.1 : 1.48) + fo.panY;
+      const tlCamClip =
+        variant === "directorLot" && !fo.active && tlActive
+          ? resolveCameraClipAtTime(liveDirectorTimeline.time, stDir.cameraClips)
+          : null;
+
+      if (fo.active || (tlCamClip && tlCamClip.camId === "custom" && tlCamClip.orbit)) {
+        const orb = fo.active
+          ? fo
+          : {
+              yaw: tlCamClip!.orbit!.yaw,
+              pitch: tlCamClip!.orbit!.pitch,
+              dist: tlCamClip!.orbit!.dist,
+              panX: tlCamClip!.orbit!.panX,
+              panY: tlCamClip!.orbit!.panY,
+            };
+        const tx = activeWorldX + orb.panX;
+        const ty = (isFull ? 1.1 : 1.48) + orb.panY;
         const tz = activeWorldZ;
-        const horiz = Math.cos(fo.pitch) * fo.dist;
-        const px = tx + Math.sin(fo.yaw) * horiz;
-        const py = Math.max(0.28, ty + Math.sin(fo.pitch) * fo.dist);
-        const pz = tz + Math.cos(fo.yaw) * horiz;
+        const horiz = Math.cos(orb.pitch) * orb.dist;
+        const px = tx + Math.sin(orb.yaw) * horiz;
+        const py = Math.max(0.28, ty + Math.sin(orb.pitch) * orb.dist);
+        const pz = tz + Math.cos(orb.yaw) * horiz;
         camera.position.x = THREE.MathUtils.damp(camera.position.x, px, 10, rawDt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, py, 10, rawDt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, pz, 10, rawDt);
@@ -1100,7 +1149,10 @@ export function Mocap3DStage({
         }
         camera.lookAt(_curTarget);
       } else if (variant === "directorLot") {
-        const camId = propsRef.current.directorCam;
+        const camId =
+          tlCamClip && tlCamClip.camId !== "custom"
+            ? tlCamClip.camId
+            : propsRef.current.directorCam;
         if (camId === "orbit360") {
           const spinYaw = livePerf.time * 0.55;
           const dist = isFull ? 4.35 : 3.15;
