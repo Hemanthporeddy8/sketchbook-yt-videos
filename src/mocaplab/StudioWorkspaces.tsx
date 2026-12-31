@@ -244,6 +244,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const stageProps = useStudioDirector((s) => s.stageProps);
   const stageAnimals = useStudioDirector((s) => s.stageAnimals);
   const directorLook = useStudioDirector((s) => s.directorLook);
+  const artStyle2D = useStudioDirector((s) => s.artStyle2D);
   const steppedFps = useStudioDirector((s) => s.steppedFps);
   const directorCam = useStudioDirector((s) => s.directorCam);
   const bodyFraming = useStudioDirector((s) => s.bodyFraming);
@@ -258,6 +259,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const setScreenMedia = useStudioDirector((s) => s.setScreenMedia);
   const setCustomBg = useStudioDirector((s) => s.setCustomBg);
   const setDirectorLook = useStudioDirector((s) => s.setDirectorLook);
+  const setArtStyle2D = useStudioDirector((s) => s.setArtStyle2D);
   const setSteppedFps = useStudioDirector((s) => s.setSteppedFps);
   const setDirectorCam = useStudioDirector((s) => s.setDirectorCam);
   const setBodyFraming = useStudioDirector((s) => s.setBodyFraming);
@@ -847,6 +849,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
           ) : (
             <Style2DPuppet
               hotkeyFx={puppetFx}
+              artStyle2D={artStyle2D}
               directorCast={directorCast}
               activeSlotId={activeActorSlotId}
               stageSet={stageSet}
@@ -1176,20 +1179,50 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
                 />
               </>
             ) : (
-              <div className="flex items-center gap-1 rounded-lg bg-black/45 p-1">
-                {PUPPET_FX_LIST.map((f) => (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-1 rounded-lg bg-black/45 p-1">
                   <button
-                    key={f.id}
                     type="button"
-                    onClick={() => setPuppetFx(f.id)}
+                    onClick={() => setArtStyle2D("folk2d")}
                     className={cn(
-                      "rounded-md px-2 py-1 text-[11px] font-medium transition",
-                      puppetFx === f.id ? "bg-amber-500 text-slate-950 font-semibold" : "text-slate-400 hover:text-white",
+                      "rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer",
+                      artStyle2D === "folk2d"
+                        ? "bg-amber-500 text-slate-950 font-semibold"
+                        : "text-slate-400 hover:text-white",
+                    )}
+                    title="Krish Trish & Baltiboy painted Indian folk-art 2D style"
+                  >
+                    Folk 2D (KTB)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setArtStyle2D("classic2d")}
+                    className={cn(
+                      "rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer",
+                      artStyle2D === "classic2d"
+                        ? "bg-white/15 text-white font-semibold"
+                        : "text-slate-400 hover:text-white",
                     )}
                   >
-                    {f.label}
+                    Classic 2D
                   </button>
-                ))}
+                </div>
+
+                <div className="flex items-center gap-1 rounded-lg bg-black/45 p-1">
+                  {PUPPET_FX_LIST.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setPuppetFx(f.id)}
+                      className={cn(
+                        "rounded-md px-2 py-1 text-[11px] font-medium transition cursor-pointer",
+                        puppetFx === f.id ? "bg-amber-500 text-slate-950 font-semibold" : "text-slate-400 hover:text-white",
+                      )}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

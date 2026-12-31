@@ -47,6 +47,7 @@ export interface RecordedTake {
 
 export type PuppetFxKind = "none" | "shock" | "rage" | "smirk" | "blush";
 export type GreenScreenMode = "off" | "full" | "board";
+export type ArtStyle2D = "folk2d" | "classic2d";
 
 export interface DirectorActionClip {
   id: string;
@@ -468,6 +469,7 @@ export interface StudioDirectorState {
 
   // Shared Director Camera & Look Controls
   directorLook: "pbr" | "toon";
+  artStyle2D: ArtStyle2D;
   steppedFps: boolean;
   directorCam: DirectorCameraId;
   bodyFraming: BodyFraming;
@@ -530,6 +532,7 @@ export interface StudioDirectorState {
 
   // Look & Camera Controls
   setDirectorLook: (look: "pbr" | "toon") => void;
+  setArtStyle2D: (style: ArtStyle2D) => void;
   setSteppedFps: (v: boolean) => void;
   setDirectorCam: (cam: DirectorCameraId) => void;
   setBodyFraming: (f: BodyFraming) => void;
@@ -594,6 +597,7 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
   selectedCamClipId: null,
 
   directorLook: "pbr",
+  artStyle2D: "folk2d",
   steppedFps: true,
   directorCam: "wide",
   bodyFraming: "half",
@@ -941,6 +945,7 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
   },
 
   setDirectorLook: (directorLook) => set({ directorLook }),
+  setArtStyle2D: (artStyle2D) => set({ artStyle2D }),
   setSteppedFps: (steppedFps) => set({ steppedFps }),
   setDirectorCam: (directorCam) => {
     const labels: Record<DirectorCameraId, string> = {
