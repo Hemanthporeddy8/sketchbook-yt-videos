@@ -21,10 +21,29 @@ export interface CountryData {
   r: [number, number][][];
 }
 
+export interface StateData {
+  /** Subdivision code (ISO 3166-2 or adm1_code, e.g. US-TX, IN-MH) */
+  id: string;
+  /** State / province display name */
+  n: string;
+  /** Parent country display name */
+  cn: string;
+  /** Parent country ISO-A2 code (e.g. US, IN) */
+  ci: string;
+  /** Subdivision type (State, Province, Region, Territory...) */
+  t: string;
+  /** Centroid [lon, lat] */
+  p: [number, number];
+  /** Polygon rings [[[lon, lat], ...], ...] */
+  r: [number, number][][];
+}
+
 export interface CountryHighlight {
   iso: string;
   name: string;
   style: CountryFillStyle;
+  kind?: "country" | "state";
+  countryIso?: string;
 }
 
 export interface FlightArc {

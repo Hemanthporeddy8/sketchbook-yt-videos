@@ -2,13 +2,17 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Camera,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Copy,
   Download,
+  Eraser,
+  FilePlus2,
   Film,
   Flag,
   Globe2,
   ImagePlus,
+  Layers,
   MapPin,
   Newspaper,
   Pause,
@@ -17,9 +21,22 @@ import {
   Plus,
   RotateCcw,
   Trash2,
+  X,
 } from "lucide-react";
 import { GlobalEarthRenderer } from "./earthRenderer";
+import {
+  filterCountries,
+  filterStates,
+  summarizeCountriesWithStates,
+  toggleCountryHighlightOnCue,
+  toggleStateHighlightOnCue,
+} from "./geoSearch";
 import { GLOBAL_PRESETS } from "./presets";
+import {
+  createClearedGlobalProject,
+  createNewGlobalProject,
+  GLOBAL_REGION_PRESETS,
+} from "./projectFactory";
 import type {
   CountryData,
   CountryFillStyle,
@@ -27,6 +44,7 @@ import type {
   GlobalProject,
   GlobeCue,
   MapMarkerLabel,
+  StateData,
   VehicleKind,
 } from "./types";
 
@@ -64,7 +82,12 @@ export const GlobalAnimStudio: React.FC = () => {
   const [exportedVideoUrl, setExportedVideoUrl] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState("Loading Natural Earth 3D globe...");
   const [countries, setCountries] = useState<CountryData[]>([]);
+  const [states, setStates] = useState<StateData[]>([]);
+  const [geoBrowseMode, setGeoBrowseMode] = useState<"countries" | "states">("countries");
   const [countrySearch, setCountrySearch] = useState("");
+  const [stateCountryFilter, setStateCountryFilter] = useState("");
+  const [stateSearch, setStateSearch] = useState("");
+  const [showStateBorders, setShowStateBorders] = useState(true);
   const [fillStyle, setFillStyle] = useState<CountryFillStyle>("flag");
 
   // New arc form state
@@ -74,6 +97,17 @@ export const GlobalAnimStudio: React.FC = () => {
 
   // New map label input
   const [newLabelText, setNewLabelText] = useState("");
+
+  // Create New Video modal state
+  const [newModalOpen, setNewModalOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("My World Story");
+  const [newAspect, setNewAspect] = useState<"9:16" | "16:9">("9:16");
+  const [newDuration, setNewDuration] = useState(16);
+  const [newRegionId, setNewRegionId] = useState("world");
+  const [newCountryIso, setNewCountryIso] = useState("");
+  const [newHighlightCountry, setNewHighlightCountry] = useState(true);
+  const [newHeadline, setNewHeadline] = useState("");
+  const [newCaption, setNewCaption] = useState("");
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<GlobalEarthRenderer | null>(null);
@@ -121,12 +155,16 @@ export const GlobalAnimStudio: React.FC = () => {
     });
 
     let alive = true;
-    engine
-      .loadCountries()
-      .then((list) => {
+    Promise.all([engine.loadCountries(), engine.loadStates().catch(() => [] as StateData[])])
+      .then(([countryList, stateList]) => {
         if (!alive) return;
-        setCountries(list);
-        setStatusMsg(`${list.length} countries loaded · Drag Earth to orbit, Wheel to zoom`);
+        setCountries(countryList);
+        setStates(stateList);
+        setStatusMsg(
+          stateList.length > 0
+            ? `${countryList.length} countries & ${stateList.length.toLocaleString()} states loaded · Drag Earth to orbit, Wheel to zoom`
+            : `${countryList.length} countries loaded · Drag Earth to orbit, Wheel to zoom`,
+        );
       })
       .catch((err) => {
         if (!alive) return;
@@ -164,7 +202,12 @@ export const GlobalAnimStudio: React.FC = () => {
       }
 
       engine.setAspect(projectRef.current.aspect);
-      engine.renderFrame(projectRef.current.cues, timeRef.current, playingRef.current);
+      if (playingRef.current) {
+        engine.renderFrame(projectRef.current.cues, timeRef.current, true);
+        engine.consumeDirty();
+      } else if (engine.consumeDirty()) {
+        engine.renderFrame(projectRef.current.cues, timeRef.current, false);
+      }
       rafId = requestAnimationFrame(loop);
     };
     rafId = requestAnimationFrame(loop);
@@ -176,6 +219,14 @@ export const GlobalAnimStudio: React.FC = () => {
       rendererRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    rendererRef.current?.markDirty();
+  }, [project, time, playing, selectedCueIdx]);
+
+  useEffect(() => {
+    rendererRef.current?.setShowStateBorders(showStateBorders);
+  }, [showStateBorders]);
 
   // Re-sync selected cue when scrubbing / timeline changes
   const selectCue = useCallback(
@@ -201,43 +252,35 @@ export const GlobalAnimStudio: React.FC = () => {
     [selectedCueIdx],
   );
 
-  const filteredCountries = useMemo(() => {
-    const q = countrySearch.trim().toLowerCase();
-    const valid = countries.filter((c) => c.c && c.c !== "-99");
-    if (!q) {
-      const topCodes = ["US", "CU", "PL", "UA", "RU", "IN", "BD", "CN", "IR", "GB", "FR", "IL", "PK"];
-      return valid.sort((a, b) => {
-        const ai = topCodes.indexOf(a.c.toUpperCase());
-        const bi = topCodes.indexOf(b.c.toUpperCase());
-        if (ai !== -1 && bi !== -1) return ai - bi;
-        if (ai !== -1) return -1;
-        if (bi !== -1) return 1;
-        return a.n.localeCompare(b.n);
-      }).slice(0, 32);
-    }
-    return valid
-      .filter((c) => c.n.toLowerCase().includes(q) || c.c.toLowerCase().includes(q))
-      .slice(0, 40);
-  }, [countries, countrySearch]);
+  const filteredCountries = useMemo(
+    () => filterCountries(countries, countrySearch),
+    [countries, countrySearch],
+  );
+
+  const countryStateSummary = useMemo(
+    () => summarizeCountriesWithStates(states),
+    [states],
+  );
+
+  const filteredStates = useMemo(
+    () => filterStates(states, stateSearch, stateCountryFilter),
+    [states, stateSearch, stateCountryFilter],
+  );
 
   const handleToggleHighlight = (country: CountryData) => {
-    const iso = country.c.toUpperCase();
-    updateActiveCue((cue) => {
-      const exists = cue.highlights.some((h) => h.iso.toUpperCase() === iso);
-      const nextHighlights = exists
-        ? cue.highlights.filter((h) => h.iso.toUpperCase() !== iso)
-        : [...cue.highlights, { iso, name: country.n, style: fillStyle }];
-      // Auto-focus globe gently on newly added country when paused
-      return exists
-        ? { ...cue, highlights: nextHighlights }
-        : {
-            ...cue,
-            lat: Number(country.p[1].toFixed(1)),
-            lon: Number(country.p[0].toFixed(1)),
-            highlights: nextHighlights,
-          };
-    });
+    updateActiveCue((cue) => toggleCountryHighlightOnCue(cue, country, fillStyle));
     rendererRef.current?.releaseManualCamera();
+  };
+
+  const handleToggleStateHighlight = (st: StateData) => {
+    updateActiveCue((cue) => toggleStateHighlightOnCue(cue, st, fillStyle));
+    rendererRef.current?.releaseManualCamera();
+  };
+
+  const handleBrowseCountryStates = (iso: string) => {
+    setStateCountryFilter(iso.toUpperCase());
+    setStateSearch("");
+    setGeoBrowseMode("states");
   };
 
   const handleChangeHighlightStyle = (iso: string, style: CountryFillStyle) => {
@@ -377,6 +420,85 @@ export const GlobalAnimStudio: React.FC = () => {
     setStatusMsg("Recording smooth 3D Global Animation video (0.0s → end)...");
   };
 
+  useEffect(() => {
+    if (!newModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNewModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [newModalOpen]);
+
+  const sortedCountryOptions = useMemo(
+    () =>
+      countries
+        .filter((c) => c.c && c.c !== "-99")
+        .slice()
+        .sort((a, b) => a.n.localeCompare(b.n)),
+    [countries],
+  );
+
+  const handleClearStage = () => {
+    if (exportedVideoUrl) {
+      URL.revokeObjectURL(exportedVideoUrl);
+      setExportedVideoUrl(null);
+    }
+    const cam = rendererRef.current?.getCurrentCamera();
+    const cleared = createClearedGlobalProject(project, cam);
+    setPlaying(false);
+    playingRef.current = false;
+    timeRef.current = 0;
+    setTime(0);
+    setSelectedCueIdx(0);
+    setProject(cleared);
+    rendererRef.current?.releaseManualCamera();
+    setStatusMsg("Cleared globe stage — ready for your own countries, routes & cues.");
+  };
+
+  const handleOpenNewVideoModal = () => {
+    setNewTitle("");
+    setNewAspect(project.aspect);
+    setNewDuration(16);
+    setNewRegionId("world");
+    setNewCountryIso("");
+    setNewHighlightCountry(true);
+    setNewHeadline("");
+    setNewCaption("");
+    setNewModalOpen(true);
+  };
+
+  const handleCreateNewVideo = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (exportedVideoUrl) {
+      URL.revokeObjectURL(exportedVideoUrl);
+      setExportedVideoUrl(null);
+    }
+    const focusCountry = newCountryIso
+      ? sortedCountryOptions.find((c) => c.c.toUpperCase() === newCountryIso.toUpperCase()) ?? null
+      : null;
+    const nextProj = createNewGlobalProject({
+      title: newTitle.trim() || "My World Story",
+      aspect: newAspect,
+      duration: newDuration,
+      regionId: newRegionId,
+      focusCountry,
+      highlightCountry: newHighlightCountry,
+      highlightStyle: fillStyle,
+      headline: newHeadline,
+      caption: newCaption,
+    });
+    setPlaying(false);
+    playingRef.current = false;
+    timeRef.current = 0;
+    setTime(0);
+    setSelectedCueIdx(0);
+    setInspectorTab("map");
+    setProject(nextProj);
+    rendererRef.current?.releaseManualCamera();
+    setNewModalOpen(false);
+    setStatusMsg(`Created new video "${nextProj.title}" (${nextProj.aspect} · ${nextProj.duration}s)`);
+  };
+
   return (
     <div className="flex flex-1 min-h-0 flex-col bg-[#060913] text-slate-100 select-none overflow-hidden">
       {/* Top Studio Strip */}
@@ -386,6 +508,26 @@ export const GlobalAnimStudio: React.FC = () => {
             <Globe2 className="w-3.5 h-3.5" />
             <span>Global Animation 3D</span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleClearStage}
+            title="Clear all country highlights, flight routes, labels, and extra cues"
+            className="inline-flex items-center gap-1.5 rounded-md border border-rose-400/35 bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 whitespace-nowrap cursor-pointer shrink-0"
+          >
+            <Eraser className="w-3.5 h-3.5" />
+            <span>Clear</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleOpenNewVideoModal}
+            title="Start a brand-new blank Global Animation video"
+            className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/30 whitespace-nowrap cursor-pointer shrink-0"
+          >
+            <FilePlus2 className="w-3.5 h-3.5" />
+            <span>Create New Video</span>
+          </button>
 
           <span className="h-4 w-px bg-white/10 shrink-0" />
 
@@ -402,7 +544,7 @@ export const GlobalAnimStudio: React.FC = () => {
                 rendererRef.current?.releaseManualCamera();
                 setStatusMsg(`Loaded "${preset.label}"`);
               }}
-              className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-sky-500/20 hover:border-sky-400/40 whitespace-nowrap cursor-pointer"
+              className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-sky-500/20 hover:border-sky-400/40 whitespace-nowrap cursor-pointer shrink-0"
             >
               {preset.label}
             </button>
@@ -456,6 +598,21 @@ export const GlobalAnimStudio: React.FC = () => {
                 aspectRatio: project.aspect === "9:16" ? "9 / 16" : "16 / 9",
               }}
             />
+
+            <button
+              type="button"
+              onClick={() => setShowStateBorders((v) => !v)}
+              aria-pressed={showStateBorders}
+              title="Toggle internal state & province boundary lines on the 3D Earth"
+              className={`absolute top-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold backdrop-blur-sm cursor-pointer transition ${
+                showStateBorders
+                  ? "border-emerald-400/45 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                  : "border-white/15 bg-black/65 text-slate-300 hover:bg-white/10"
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>State Borders: {showStateBorders ? "On" : "Off"}</span>
+            </button>
 
             <div className="pointer-events-none absolute bottom-5 left-5 rounded-full bg-black/65 border border-white/10 px-3 py-1 text-[11px] text-slate-300 backdrop-blur-sm">
               {statusMsg}
@@ -891,11 +1048,11 @@ export const GlobalAnimStudio: React.FC = () => {
               <>
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold text-slate-300">
-                    Highlighted Nations ({activeCue.highlights.length})
+                    Highlighted Nations &amp; States ({activeCue.highlights.length})
                   </div>
                   {activeCue.highlights.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-white/15 p-2.5 text-[11px] text-slate-400">
-                      Click countries below to paint National Flags or Alliance Colors onto the 3D Earth!
+                      Click countries or states below to paint National Flags or Alliance Colors onto the 3D Earth!
                     </div>
                   ) : (
                     <div className="space-y-1.5">
@@ -945,11 +1102,33 @@ export const GlobalAnimStudio: React.FC = () => {
                 </div>
 
                 <div className="space-y-2 border-t border-white/10 pt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-300">
-                      Search 245 World Countries
-                    </span>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1 rounded-md border border-white/10 bg-black/40 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setGeoBrowseMode("countries")}
+                        className={`rounded px-2 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
+                          geoBrowseMode === "countries"
+                            ? "bg-sky-400 text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        Countries ({countries.filter((c) => c.c && c.c !== "-99").length || 245})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGeoBrowseMode("states")}
+                        className={`rounded px-2 py-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
+                          geoBrowseMode === "states"
+                            ? "bg-emerald-400 text-slate-950"
+                            : "text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        States ({states.length ? states.length.toLocaleString() : "..."})
+                      </button>
+                    </div>
                     <select
+                      aria-label="Highlight fill style"
                       value={fillStyle}
                       onChange={(e) => setFillStyle(e.target.value as CountryFillStyle)}
                       className="rounded bg-[#161e31] border border-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300 cursor-pointer"
@@ -959,37 +1138,131 @@ export const GlobalAnimStudio: React.FC = () => {
                       <option value="blue">Allied Blue</option>
                       <option value="emerald">Emerald</option>
                       <option value="amber">Amber</option>
+                      <option value="purple">Purple</option>
                     </select>
                   </div>
-                  <input
-                    type="text"
-                    value={countrySearch}
-                    onChange={(e) => setCountrySearch(e.target.value)}
-                    placeholder="Type country (India, USA, Cuba, Ukraine...)"
-                    className="w-full rounded-lg border border-white/15 bg-black/30 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                  />
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {filteredCountries.map((c) => {
-                      const active = activeCue.highlights.some(
-                        (h) => h.iso.toUpperCase() === c.c.toUpperCase(),
-                      );
-                      return (
-                        <button
-                          key={`${c.c}-${c.n}`}
-                          type="button"
-                          onClick={() => handleToggleHighlight(c)}
-                          className={`rounded-md border px-2 py-1 text-left text-[11px] font-medium truncate cursor-pointer transition-colors ${
-                            active
-                              ? "border-sky-400 bg-sky-500/25 text-white font-bold"
-                              : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.08]"
-                          }`}
-                          title={`${c.n} (${c.c})`}
-                        >
-                          {c.n}
-                        </button>
-                      );
-                    })}
-                  </div>
+
+                  {geoBrowseMode === "countries" ? (
+                    <>
+                      <input
+                        type="text"
+                        value={countrySearch}
+                        onChange={(e) => setCountrySearch(e.target.value)}
+                        placeholder="Type country (India, USA, Cuba, Ukraine...)"
+                        className="w-full rounded-lg border border-white/15 bg-black/30 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                      />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {filteredCountries.map((c) => {
+                          const active = activeCue.highlights.some(
+                            (h) => h.iso.toUpperCase() === c.c.toUpperCase(),
+                          );
+                          return (
+                            <div
+                              key={`${c.c}-${c.n}`}
+                              className={`flex items-stretch rounded-md border overflow-hidden transition-colors ${
+                                active
+                                  ? "border-sky-400 bg-sky-500/25 text-white"
+                                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07]"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleToggleHighlight(c)}
+                                className={`flex-1 min-w-0 px-2 py-1 text-left text-[11px] truncate cursor-pointer ${
+                                  active ? "font-bold text-white" : "font-medium text-slate-200"
+                                }`}
+                                title={`Highlight ${c.n} (${c.c})`}
+                              >
+                                {c.n}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleBrowseCountryStates(c.c)}
+                                title={`Browse states in ${c.n}`}
+                                aria-label={`Browse states in ${c.n}`}
+                                className="shrink-0 border-l border-white/10 px-1 text-slate-400 hover:bg-emerald-500/25 hover:text-emerald-200 cursor-pointer flex items-center"
+                              >
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <select
+                        aria-label="Filter states by country"
+                        value={stateCountryFilter}
+                        onChange={(e) => setStateCountryFilter(e.target.value)}
+                        className="w-full rounded-lg border border-white/15 bg-[#161e31] px-2.5 py-1.5 text-xs text-white cursor-pointer"
+                      >
+                        <option value="">
+                          All Countries ({states.length.toLocaleString()} states &amp; provinces)
+                        </option>
+                        {countryStateSummary.map((cs) => (
+                          <option key={cs.iso} value={cs.iso}>
+                            {cs.name} ({cs.count})
+                          </option>
+                        ))}
+                      </select>
+
+                      <input
+                        type="text"
+                        value={stateSearch}
+                        onChange={(e) => setStateSearch(e.target.value)}
+                        placeholder="Type state or code (Texas, Maharashtra, Bavaria, ON...)"
+                        className="w-full rounded-lg border border-white/15 bg-black/30 px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                      />
+
+                      <div className="flex items-center justify-between text-[10px] text-slate-400">
+                        <span>
+                          Showing {filteredStates.length}
+                          {stateCountryFilter
+                            ? ` in ${stateCountryFilter}`
+                            : ` of ${states.length.toLocaleString()}`}
+                        </span>
+                        {(stateCountryFilter || stateSearch) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStateCountryFilter("");
+                              setStateSearch("");
+                            }}
+                            className="text-sky-300 hover:text-sky-200 cursor-pointer"
+                          >
+                            Reset filter
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {filteredStates.map((st) => {
+                          const active = activeCue.highlights.some(
+                            (h) => h.iso.toUpperCase() === st.id.toUpperCase(),
+                          );
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => handleToggleStateHighlight(st)}
+                              className={`rounded-md border px-2 py-1 text-left cursor-pointer transition-colors ${
+                                active
+                                  ? "border-emerald-400 bg-emerald-500/25 text-white"
+                                  : "border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.08]"
+                              }`}
+                              title={`${st.n} (${st.id}) · ${st.t} in ${st.cn}`}
+                            >
+                              <div className="text-[11px] font-semibold truncate">{st.n}</div>
+                              <div className="text-[9px] text-slate-400 truncate">
+                                {st.id} · {st.t}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               </>
             )}
@@ -1330,6 +1603,196 @@ export const GlobalAnimStudio: React.FC = () => {
           </div>
         </aside>
       </div>
+
+      {newModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-global-video-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNewModalOpen(false);
+          }}
+        >
+          <form
+            onSubmit={handleCreateNewVideo}
+            className="w-full max-w-md rounded-xl border border-white/15 bg-[#0e1424] p-5 text-slate-100 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <div className="flex items-center gap-2">
+                <FilePlus2 className="h-4 w-4 text-emerald-400" />
+                <h2 id="new-global-video-title" className="text-sm font-bold text-white">
+                  Create New Global Video
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Create New Video dialog"
+                onClick={() => setNewModalOpen(false)}
+                className="rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="gv-title" className="mb-1 block text-[11px] font-semibold text-slate-300">
+                  Video Title
+                </label>
+                <input
+                  id="gv-title"
+                  type="text"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="My World Story"
+                  autoFocus
+                  className="w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <span className="mb-1 block text-[11px] font-semibold text-slate-300">Format</span>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-black/35 p-1">
+                    {(["9:16", "16:9"] as const).map((fmt) => (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setNewAspect(fmt)}
+                        className={`rounded-md py-1.5 text-[11px] font-bold cursor-pointer transition ${
+                          newAspect === fmt
+                            ? "bg-sky-400 text-slate-950"
+                            : "text-slate-300 hover:bg-white/10"
+                        }`}
+                      >
+                        {fmt === "9:16" ? "9:16 Shorts" : "16:9 Wide"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="gv-duration" className="mb-1 block text-[11px] font-semibold text-slate-300">
+                    Duration
+                  </label>
+                  <select
+                    id="gv-duration"
+                    value={newDuration}
+                    onChange={(e) => setNewDuration(Number(e.target.value))}
+                    className="w-full rounded-lg border border-white/15 bg-[#161e31] px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value={12}>12 seconds</option>
+                    <option value={16}>16 seconds</option>
+                    <option value={24}>24 seconds</option>
+                    <option value={30}>30 seconds</option>
+                    <option value={45}>45 seconds</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="gv-region" className="mb-1 block text-[11px] font-semibold text-slate-300">
+                    Starting Region
+                  </label>
+                  <select
+                    id="gv-region"
+                    value={newRegionId}
+                    onChange={(e) => {
+                      setNewRegionId(e.target.value);
+                      setNewCountryIso("");
+                    }}
+                    className="w-full rounded-lg border border-white/15 bg-[#161e31] px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    {GLOBAL_REGION_PRESETS.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="gv-country" className="mb-1 block text-[11px] font-semibold text-slate-300">
+                    Focus Country (Optional)
+                  </label>
+                  <select
+                    id="gv-country"
+                    value={newCountryIso}
+                    onChange={(e) => setNewCountryIso(e.target.value)}
+                    className="w-full rounded-lg border border-white/15 bg-[#161e31] px-2.5 py-2 text-xs text-white cursor-pointer"
+                  >
+                    <option value="">None (Clean Globe)</option>
+                    {sortedCountryOptions.map((c) => (
+                      <option key={`${c.c}-${c.n}`} value={c.c}>
+                        {c.n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {newCountryIso && (
+                <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newHighlightCountry}
+                    onChange={(e) => setNewHighlightCountry(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-emerald-400"
+                  />
+                  <span>Paint national flag on focus country</span>
+                </label>
+              )}
+
+              <div>
+                <label htmlFor="gv-headline" className="mb-1 block text-[11px] font-semibold text-slate-300">
+                  Opening Headline (Optional)
+                </label>
+                <input
+                  id="gv-headline"
+                  type="text"
+                  value={newHeadline}
+                  onChange={(e) => setNewHeadline(e.target.value)}
+                  placeholder="Leave empty for clean globe, or add breaking headline..."
+                  className="w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="gv-caption" className="mb-1 block text-[11px] font-semibold text-slate-300">
+                  Opening Caption (Optional)
+                </label>
+                <input
+                  id="gv-caption"
+                  type="text"
+                  value={newCaption}
+                  onChange={(e) => setNewCaption(e.target.value)}
+                  placeholder="Optional lower narration subtitle..."
+                  className="w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-white/10 pt-3">
+              <button
+                type="button"
+                onClick={() => setNewModalOpen(false)}
+                className="rounded-lg border border-white/15 bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300 cursor-pointer"
+              >
+                <FilePlus2 className="h-3.5 w-3.5" />
+                <span>Start New Video</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

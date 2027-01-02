@@ -256,6 +256,10 @@ function resetRuntime() {
   }
 }
 
+export function resetActorPoses() {
+  resetRuntime();
+}
+
 export function runScene() {
   endTalk();
   resetRuntime();

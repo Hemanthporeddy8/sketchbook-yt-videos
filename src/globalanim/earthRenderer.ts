@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { fillCountryPolygon } from "./flagPainter";
-import type { CountryData, CountryHighlight, FlightArc, GlobeCue, NewsCardOverlay } from "./types";
+import { resolveHighlightFlagIso } from "./geoSearch";
+import type { CountryData, CountryHighlight, FlightArc, GlobeCue, NewsCardOverlay, StateData } from "./types";
 
 const EARTH_RADIUS = 10;
 
@@ -146,6 +147,7 @@ function drawPolygonPath(
   W: number,
   H: number,
   offsetX = 0,
+  chaikinIterations = 2,
 ): { minX: number; minY: number; maxX: number; maxY: number } {
   let minX = W;
   let minY = H;
@@ -170,7 +172,7 @@ function drawPolygonPath(
     rawPts.push([x, y]);
   }
 
-  const pts = chaikinRing(rawPts, 2);
+  const pts = chaikinIterations > 0 ? chaikinRing(rawPts, chaikinIterations) : rawPts;
   ctx.beginPath();
   for (let i = 0; i < pts.length; i++) {
     const x = pts[i][0];
@@ -218,7 +220,12 @@ export class GlobalEarthRenderer {
   private earthTexture: THREE.CanvasTexture;
   private bumpTexture: THREE.CanvasTexture;
   private baseMapCanvas: HTMLCanvasElement;
+  private baseMapStatesCanvas: HTMLCanvasElement;
   private countries: CountryData[] = [];
+  private countriesByIso = new Map<string, CountryData>();
+  private states: StateData[] = [];
+  private statesById = new Map<string, StateData>();
+  private showStateBorders = true;
   private dynamicGroup: THREE.Group;
   private lastHighlightSig = "";
   private lastArcSig = "";
@@ -233,6 +240,7 @@ export class GlobalEarthRenderer {
   private dragState: { x: number; y: number; moved: boolean } | null = null;
   private onCameraChangeCb: ((cam: { lat: number; lon: number; distance: number; tilt: number }) => void) | null = null;
   private disposed = false;
+  private dirty = true;
 
   private cardImgs = new Map<string, HTMLImageElement>();
   private recorder: MediaRecorder | null = null;
@@ -250,7 +258,11 @@ export class GlobalEarthRenderer {
       preserveDrawingBuffer: true,
       powerPreference: "high-performance",
     });
-    this.glRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const gl = this.glRenderer.getContext();
+    const dbgInfo = gl.getExtension("WEBGL_debug_renderer_info");
+    const rendererStr = dbgInfo ? String(gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL) || "") : "";
+    const isSoftwareWebGL = /swiftshader|llvmpipe|software/i.test(rendererStr);
+    this.glRenderer.setPixelRatio(isSoftwareWebGL ? 1 : Math.min(2, window.devicePixelRatio || 1));
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#02050d");
@@ -295,6 +307,10 @@ export class GlobalEarthRenderer {
     this.baseMapCanvas = document.createElement("canvas");
     this.baseMapCanvas.width = 4096;
     this.baseMapCanvas.height = 2048;
+
+    this.baseMapStatesCanvas = document.createElement("canvas");
+    this.baseMapStatesCanvas.width = 4096;
+    this.baseMapStatesCanvas.height = 2048;
 
     const bumpCanvas = document.createElement("canvas");
     bumpCanvas.width = 2048;
@@ -392,6 +408,7 @@ export class GlobalEarthRenderer {
       this.glRenderer.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      this.dirty = true;
     }
   }
 
@@ -400,9 +417,38 @@ export class GlobalEarthRenderer {
     const res = await fetch("/data/countries-lite.json");
     if (!res.ok) throw new Error(`Failed to load world geometry (${res.status})`);
     this.countries = (await res.json()) as CountryData[];
+    this.countriesByIso.clear();
+    for (const c of this.countries) {
+      if (c.c) this.countriesByIso.set(c.c.toUpperCase(), c);
+    }
     this.buildBaseWorldMap();
     this.lastHighlightSig = "__force__";
+    this.dirty = true;
     return this.countries;
+  }
+
+  public async loadStates(): Promise<StateData[]> {
+    if (this.states.length > 0) return this.states;
+    const res = await fetch("/data/states-lite.json");
+    if (!res.ok) throw new Error(`Failed to load state geometry (${res.status})`);
+    this.states = (await res.json()) as StateData[];
+    this.statesById.clear();
+    for (const s of this.states) {
+      this.statesById.set(s.id.toUpperCase(), s);
+    }
+    if (this.countries.length > 0) {
+      this.paintStateBordersOntoMap();
+    }
+    this.lastHighlightSig = "__force__";
+    this.dirty = true;
+    return this.states;
+  }
+
+  public setShowStateBorders(show: boolean): void {
+    if (this.showStateBorders === show) return;
+    this.showStateBorders = show;
+    this.lastHighlightSig = "__force__";
+    this.dirty = true;
   }
 
   private paintBaseOceanOnly(): void {
@@ -503,40 +549,79 @@ export class GlobalEarthRenderer {
     }
     this.bumpTexture.needsUpdate = true;
 
-    this.earthCtx.drawImage(this.baseMapCanvas, 0, 0);
+    if (this.states.length > 0) {
+      this.paintStateBordersOntoMap();
+    } else {
+      const sCtx = this.baseMapStatesCanvas.getContext("2d")!;
+      sCtx.drawImage(this.baseMapCanvas, 0, 0);
+    }
+
+    this.earthCtx.drawImage(
+      this.showStateBorders && this.states.length > 0 ? this.baseMapStatesCanvas : this.baseMapCanvas,
+      0,
+      0,
+    );
     this.earthTexture.needsUpdate = true;
   }
 
+  private paintStateBordersOntoMap(): void {
+    const sCtx = this.baseMapStatesCanvas.getContext("2d")!;
+    const W = this.baseMapStatesCanvas.width;
+    const H = this.baseMapStatesCanvas.height;
+    sCtx.drawImage(this.baseMapCanvas, 0, 0);
+
+    sCtx.save();
+    sCtx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+    sCtx.lineWidth = 1.0;
+    sCtx.lineJoin = "round";
+    for (const st of this.states) {
+      for (const ring of st.r) {
+        if (ring.length < 3) continue;
+        drawPolygonPath(sCtx, ring, W, H, 0, 1);
+        sCtx.stroke();
+      }
+    }
+    sCtx.restore();
+  }
+
   private applyHighlights(highlights: CountryHighlight[]): void {
-    const sig = highlights.map((h) => `${h.iso}:${h.style}`).join("|");
+    const sig = `${this.showStateBorders ? 1 : 0}|${highlights.map((h) => `${h.iso}:${h.style}`).join("|")}`;
     if (sig === this.lastHighlightSig || this.countries.length === 0) return;
     this.lastHighlightSig = sig;
 
     const ctx = this.earthCtx;
     const W = this.earthCanvas.width;
     const H = this.earthCanvas.height;
-    ctx.drawImage(this.baseMapCanvas, 0, 0);
+    ctx.drawImage(
+      this.showStateBorders && this.states.length > 0 ? this.baseMapStatesCanvas : this.baseMapCanvas,
+      0,
+      0,
+    );
 
     for (const hl of highlights) {
-      const country = this.countries.find((c) => c.c.toUpperCase() === hl.iso.toUpperCase());
-      if (!country) continue;
+      const key = hl.iso.toUpperCase();
+      const country = hl.kind === "state" ? undefined : this.countriesByIso.get(key);
+      const state = country ? undefined : this.statesById.get(key);
+      const rings = country?.r ?? state?.r;
+      if (!rings) continue;
 
-      for (const ring of country.r) {
+      const flagIso = resolveHighlightFlagIso(hl);
+      for (const ring of rings) {
         if (ring.length < 3) continue;
         ctx.save();
-        const box = drawPolygonPath(ctx, ring, W, H);
+        const box = drawPolygonPath(ctx, ring, W, H, 0, state ? 1 : 2);
         ctx.clip();
         const bw = Math.max(8, box.maxX - box.minX);
         const bh = Math.max(8, box.maxY - box.minY);
-        fillCountryPolygon(ctx, hl.iso, hl.style, box.minX, box.minY, bw, bh);
+        fillCountryPolygon(ctx, flagIso, hl.style, box.minX, box.minY, bw, bh);
         ctx.restore();
 
         // Crisp highlighted border glow
         ctx.save();
-        drawPolygonPath(ctx, ring, W, H);
+        drawPolygonPath(ctx, ring, W, H, 0, state ? 1 : 2);
         ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 4.2;
-        ctx.shadowColor = "rgba(56, 189, 248, 0.95)";
+        ctx.lineWidth = state ? 3.4 : 4.2;
+        ctx.shadowColor = state ? "rgba(52, 211, 153, 0.95)" : "rgba(56, 189, 248, 0.95)";
         ctx.shadowBlur = 10;
         ctx.stroke();
         ctx.restore();
@@ -670,12 +755,23 @@ export class GlobalEarthRenderer {
     }
   }
 
+  public markDirty(): void {
+    this.dirty = true;
+  }
+
+  public consumeDirty(): boolean {
+    const d = this.dirty;
+    this.dirty = false;
+    return d;
+  }
+
   public setManualCamera(lat: number, lon: number, dist: number, tilt = 0.45): void {
     this.manualOverride = true;
     this.currentLat = lat;
     this.currentLon = lon;
     this.currentDist = dist;
     this.currentTilt = tilt;
+    this.dirty = true;
   }
 
   public getCurrentCamera(): { lat: number; lon: number; distance: number; tilt: number } {
@@ -695,6 +791,7 @@ export class GlobalEarthRenderer {
 
   public releaseManualCamera(): void {
     this.manualOverride = false;
+    this.dirty = true;
   }
 
   public renderFrame(cues: GlobeCue[], time: number, playing: boolean): void {
@@ -884,6 +981,9 @@ export class GlobalEarthRenderer {
       let img = this.cardImgs.get(card.customImageUrl);
       if (!img) {
         img = new Image();
+        img.onload = () => {
+          this.dirty = true;
+        };
         img.src = card.customImageUrl;
         this.cardImgs.set(card.customImageUrl, img);
       }
@@ -977,6 +1077,7 @@ export class GlobalEarthRenderer {
     if (this.currentLon > 180) this.currentLon -= 360;
     if (this.currentLon < -180) this.currentLon += 360;
     this.currentLat = THREE.MathUtils.clamp(this.currentLat + dy * sens, -82, 82);
+    this.dirty = true;
   };
 
   private onPointerUp = () => {
@@ -991,6 +1092,7 @@ export class GlobalEarthRenderer {
     this.manualOverride = true;
     const factor = e.deltaY > 0 ? 1.07 : 0.93;
     this.currentDist = THREE.MathUtils.clamp(this.currentDist * factor, 12.6, 36.0);
+    this.dirty = true;
     this.onCameraChangeCb?.(this.getCurrentCamera());
   };
 

@@ -196,14 +196,19 @@ export function surfaceAt(x: number, z: number, prevY: number, ctx: Ctx, ignore:
     const s = shapeOf(o.assetId);
     if (!s || !s.stand) continue;
     const p = poseOf(o, ctx.t);
+    const sx = o.scale?.[0] ?? 1;
+    const sy = o.scale?.[1] ?? 1;
+    const sz = o.scale?.[2] ?? 1;
     const c = Math.cos(p.yaw);
     const sn = Math.sin(p.yaw);
     const dx = x - p.x;
     const dz = z - p.z;
-    const rx = dx * c - dz * sn - s.cx;
-    const rz = dx * sn + dz * c - s.cz;
-    if (Math.abs(rx) > s.hx || Math.abs(rz) > s.hz) continue;
-    const top = s.ramp ? p.y + ((rz + s.hz) / (2 * s.hz)) * s.maxY : p.y + s.maxY;
+    const rx = dx * c - dz * sn - s.cx * sx;
+    const rz = dx * sn + dz * c - s.cz * sz;
+    const hx = s.hx * sx;
+    const hz = s.hz * sz;
+    if (Math.abs(rx) > hx || Math.abs(rz) > hz) continue;
+    const top = s.ramp ? p.y + ((rz + hz) / Math.max(0.01, 2 * hz)) * (s.maxY * sy) : p.y + s.maxY * sy;
     if (top <= bound && top > best.y) best = { y: top, id: o.id, pad: s.pad };
   }
   return best;
@@ -230,14 +235,17 @@ export function blocked(x: number, y: number, z: number, r: number, h: number, c
     const s = shapeOf(o.assetId);
     if (!s || !s.solid) continue;
     const p = poseOf(o, ctx.t);
-    if (p.y + s.maxY < y + 0.2 || p.y + s.minY > y + h) continue;
+    const sx = o.scale?.[0] ?? 1;
+    const sy = o.scale?.[1] ?? 1;
+    const sz = o.scale?.[2] ?? 1;
+    if (p.y + s.maxY * sy < y + 0.2 || p.y + s.minY * sy > y + h) continue;
     const c = Math.cos(p.yaw);
     const sn = Math.sin(p.yaw);
     const dx = x - p.x;
     const dz = z - p.z;
-    const rx = dx * c - dz * sn - s.cx;
-    const rz = dx * sn + dz * c - s.cz;
-    if (Math.abs(rx) < s.hx + r && Math.abs(rz) < s.hz + r) return true;
+    const rx = dx * c - dz * sn - s.cx * sx;
+    const rz = dx * sn + dz * c - s.cz * sz;
+    if (Math.abs(rx) < s.hx * sx + r && Math.abs(rz) < s.hz * sz + r) return true;
   }
   return false;
 }

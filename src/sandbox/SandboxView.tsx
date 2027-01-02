@@ -2,10 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Html, OrbitControls, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
+import { Film, Grid3X3, SkipBack, SkipForward, Square } from "lucide-react";
 import { useSandbox, PLAYER_CONFIG, type SActor, type SObject } from "./sandboxStore";
 import { ViewportErrorBoundary } from "../ui/ViewportErrorBoundary";
-
-let activeSandboxOrbit: any = null;
 import { ASSET_MAP, getProto } from "./assets";
 import {
   ensureWalker,
@@ -29,20 +28,33 @@ import {
 } from "./sim";
 import { cam, lookDir, moveVec, type CamMode } from "./camera";
 import { locoPose } from "./locomotion";
-import { SkyDome, worldById, type WorldDef } from "../three/Worlds";
 import { applyFaceToRig, applyXrayMode, blendPose, buildRig } from "../three/rigs";
 import { faceForActor } from "./actions";
 import { beginTalk, chooseTalk, endTalk, nearestNpc, script, testPerform, tickScripts } from "./scripts";
+import { evalStoryCamera, jumpToBeat, startStory, stopStory, storyRuntime, tickStory } from "./storyDirector";
+import { isSoftwareWebGL, SandboxLightingPipeline, SandboxWorldStage } from "./SandboxWorld";
 import { installPointerUp, runtime, setPending } from "../three/runtime";
 import { fitAspect } from "../three/SceneView";
 import { useStore } from "../store";
 
-/* Sandbox 3D workspace: separate from the film viewport. */
+/* Sandbox 3D workspace: real 3D terrain, PBR atmosphere, interactive play, and Story Director. */
+
+let activeSandboxOrbit: any = null;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TAU = Math.PI * 2;
 const RUN_MID = (WALK_SPEED + RUN_SPEED) / 2;
 const CAM_ORDER: CamMode[] = ["orbit", "fly", "third", "first"];
+
+// Pre-allocated scratch vectors to avoid per-frame allocations inside useFrame
+const _storyPos = new THREE.Vector3();
+const _storyTarget = new THREE.Vector3();
+const _smoothTarget = new THREE.Vector3(0, 1.2, 0);
+const _look = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _moveV = new THREE.Vector3();
+const _aim = new THREE.Vector3();
+const _euler = new THREE.Euler(0, 0, 0, "YXZ");
 
 const refs = new Map<string, THREE.Object3D>();
 const ghostState = { on: false, x: 0, z: 0, cell: [0, 0, 0] as [number, number, number] };
@@ -53,10 +65,14 @@ const cellOf = (p: THREE.Vector3, n: THREE.Vector3): [number, number, number] =>
 const keyOf = (c: [number, number, number]) => `${c[0]},${c[1]},${c[2]}`;
 const lerp3 = (a: number, b: number, t: number) => a + (b - a) * t;
 
+const snapCoord = (v: number, snap: number) => (snap > 0 ? Math.round(v / snap) * snap : v);
+
 function placeAsset(x: number, z: number, hintY: number) {
   const st = useSandbox.getState();
-  const s = surfaceAt(x, z, hintY, { objs: st.objects, blocks: st.blocks, t: sim.t }, null);
-  st.addObject(st.assetId, [x, s.y, z], st.ghostYaw);
+  const sx = snapCoord(x, st.env.snapGrid);
+  const sz = snapCoord(z, st.env.snapGrid);
+  const s = surfaceAt(sx, sz, hintY, { objs: st.objects, blocks: st.blocks, t: sim.t }, null);
+  st.addObject(st.assetId, [sx, s.y, sz], st.ghostYaw);
 }
 
 /** Saves poses of things that moved on their own (landed items, vehicles) back into the store. */
@@ -81,14 +97,16 @@ function focusPoint(): { x: number; y: number; z: number; yaw: number } {
 
 function makeInstance(assetId: string, color?: string): THREE.Group {
   const inst = getProto(assetId).proto.clone(true);
-  if (color) {
-    inst.traverse((c) => {
-      if (c instanceof THREE.Mesh) {
-        c.material = (c.material as THREE.Material).clone();
-        (c.material as THREE.MeshStandardMaterial).color.set(color);
+  inst.traverse((c) => {
+    if (c instanceof THREE.Mesh) {
+      const m = (c.material as THREE.Material).clone();
+      if (color && "color" in m) {
+        (m as THREE.MeshStandardMaterial).color.set(color);
       }
-    });
-  }
+      c.material = m;
+      c.userData.__origMat = m;
+    }
+  });
   return inst;
 }
 
@@ -101,23 +119,65 @@ function ObjectView({ o, selected, editable }: { o: SObject; selected: boolean; 
     geo.translate((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2);
     return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xfacc15 }));
   }, [o.assetId]);
-  const gizmo = useSandbox((s) => s.gizmo);
-  const shading = useSandbox((s) => s.shading);
+
+  const solidMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#cbd5e1", roughness: 0.78, metalness: 0.05 }),
+    [],
+  );
+  const xrayMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#38bdf8",
+        emissive: "#0284c7",
+        emissiveIntensity: 0.25,
+        roughness: 0.25,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.4,
+        depthWrite: false,
+      }),
+    [],
+  );
 
   useEffect(() => {
+    return () => {
+      solidMat.dispose();
+      xrayMat.dispose();
+    };
+  }, [solidMat, xrayMat]);
+
+  const gizmo = useSandbox((s) => s.gizmo);
+  const shading = useSandbox((s) => s.shading);
+  const xrayOpacity = useSandbox((s) => s.xrayOpacity);
+  const snapGrid = useSandbox((s) => s.env.snapGrid);
+
+  useEffect(() => {
+    xrayMat.opacity = Math.max(0.08, Math.min(0.85, xrayOpacity));
     inst.traverse((c) => {
-      if (c instanceof THREE.Mesh && c.material) {
-        c.material.wireframe = shading === "wireframe";
+      if (!(c instanceof THREE.Mesh)) return;
+      const orig = (c.userData.__origMat as THREE.Material) || c.material;
+      if (shading === "solid") {
+        c.material = solidMat;
+      } else if (shading === "xray") {
+        c.material = xrayMat;
+      } else {
+        c.material = orig;
+        if ("wireframe" in orig) {
+          (orig as THREE.MeshStandardMaterial).wireframe = shading === "wireframe";
+          orig.needsUpdate = true;
+        }
       }
     });
-  }, [inst, shading]);
+  }, [inst, shading, xrayOpacity, solidMat, xrayMat]);
 
   useLayoutEffect(() => {
     refs.set(o.id, gRef.current);
+    const sc = o.scale ?? [1, 1, 1];
+    gRef.current.scale.set(sc[0], sc[1], sc[2]);
     return () => {
       refs.delete(o.id);
     };
-  }, [o.id]);
+  }, [o.id, o.scale]);
 
   return (
     <>
@@ -125,7 +185,7 @@ function ObjectView({ o, selected, editable }: { o: SObject; selected: boolean; 
         ref={gRef}
         onPointerDown={(e) => {
           const st = useSandbox.getState();
-          if (st.play || st.tool === "block") return;
+          if (st.play || st.storyPlaying || st.tool === "block") return;
           e.stopPropagation();
           const point = e.point.clone();
           setPending(e, (btn) => {
@@ -142,7 +202,7 @@ function ObjectView({ o, selected, editable }: { o: SObject; selected: boolean; 
         <TransformControls
           object={gRef}
           mode={gizmo}
-          translationSnap={null}
+          translationSnap={snapGrid > 0 ? snapGrid : null}
           onMouseDown={() => {
             useSandbox.getState().beginEdit();
             useSandbox.getState().setEditing(o.id);
@@ -156,60 +216,20 @@ function ObjectView({ o, selected, editable }: { o: SObject; selected: boolean; 
               g.position.y - (cur.y - o.position[1]),
               g.position.z - (cur.z - o.position[2]),
             ];
-            useSandbox.getState().patchObject(o.id, { position: base, rotationY: o.rotationY + (g.rotation.y - cur.yaw) });
+            useSandbox.getState().patchObject(o.id, {
+              position: base,
+              rotationY: o.rotationY + (g.rotation.y - cur.yaw),
+              scale: [
+                Number(g.scale.x.toFixed(3)),
+                Number(g.scale.y.toFixed(3)),
+                Number(g.scale.z.toFixed(3)),
+              ],
+            });
             useSandbox.getState().setEditing(null);
           }}
         />
       )}
     </>
-  );
-}
-
-function Ground({ color }: { color: string }) {
-  const tex = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    const x = c.getContext("2d")!;
-    x.clearRect(0, 0, 128, 128);
-    x.strokeStyle = "rgba(255,255,255,0.22)";
-    x.lineWidth = 3;
-    x.strokeRect(0, 0, 128, 128);
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(400, 400);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }, []);
-  return (
-    <mesh
-      rotation-x={-Math.PI / 2}
-      receiveShadow
-      onPointerMove={(e) => {
-        ghostState.on = true;
-        ghostState.x = e.point.x;
-        ghostState.z = e.point.z;
-        ghostState.cell = cellOf(e.point, UP);
-      }}
-      onPointerOut={() => {
-        ghostState.on = false;
-      }}
-      onPointerDown={(e) => {
-        const point = e.point.clone();
-        setPending(e, (btn) => {
-          const st = useSandbox.getState();
-          if (st.play) return;
-          if (st.tool === "asset" && btn === 0) placeAsset(point.x, point.z, 0);
-          else if (st.tool === "block" && btn === 0) st.placeBlock(keyOf(cellOf(point, UP)), st.blockColor);
-          else if (btn === 0) {
-            st.selectObj(null);
-            st.selectActor(null);
-          }
-        });
-      }}
-    >
-      <planeGeometry args={[900, 900]} />
-      <meshStandardMaterial color={color} map={tex} roughness={0.95} />
-    </mesh>
   );
 }
 
@@ -220,7 +240,7 @@ function BlockLayer() {
   const blocks = useSandbox((s) => s.blocks);
   const ref = useRef<THREE.InstancedMesh>(null!);
   const keysRef = useRef<string[]>([]);
-  const mat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0.02 }), []);
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.04 }), []);
 
   useLayoutEffect(() => {
     const m = ref.current;
@@ -259,7 +279,7 @@ function BlockLayer() {
       }}
       onPointerDown={(e) => {
         const st = useSandbox.getState();
-        if (st.play || st.tool !== "block") return;
+        if (st.play || st.storyPlaying || st.tool !== "block") return;
         e.stopPropagation();
         const id = e.instanceId;
         const key = id !== undefined ? keysRef.current[id] : undefined;
@@ -278,10 +298,13 @@ function BlockLayer() {
 }
 
 function Ghost() {
-  const obj = useMemo(() => new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x22d3ee })), []);
+  const obj = useMemo(
+    () => new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x22d3ee })),
+    [],
+  );
   useFrame(() => {
     const st = useSandbox.getState();
-    const show = ghostState.on && !st.play && st.tool !== "select";
+    const show = ghostState.on && !st.play && !st.storyPlaying && st.tool !== "select";
     obj.visible = show;
     if (!show) return;
     if (st.tool === "block") {
@@ -290,9 +313,11 @@ function Ghost() {
       obj.rotation.set(0, 0, 0);
       return;
     }
+    const sx = snapCoord(ghostState.x, st.env.snapGrid);
+    const sz = snapCoord(ghostState.z, st.env.snapGrid);
     const { min, max } = getProto(st.assetId);
-    const s = surfaceAt(ghostState.x, ghostState.z, 0, { objs: st.objects, blocks: st.blocks, t: sim.t }, null);
-    obj.position.set(ghostState.x + (min.x + max.x) / 2, s.y + (min.y + max.y) / 2, ghostState.z + (min.z + max.z) / 2);
+    const s = surfaceAt(sx, sz, 0, { objs: st.objects, blocks: st.blocks, t: sim.t }, null);
+    obj.position.set(sx + (min.x + max.x) / 2, s.y + (min.y + max.y) / 2, sz + (min.z + max.z) / 2);
     obj.scale.set(max.x - min.x, max.y - min.y, max.z - min.z);
     obj.rotation.set(0, st.ghostYaw, 0);
   });
@@ -304,7 +329,7 @@ function NameTag({ name, role, isPlayer, hidden }: { name: string; role: string;
   return (
     <Html position={[0, 2.05, 0]} center style={{ pointerEvents: "none" }}>
       <div
-        className={`whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold shadow ${hidden ? "hidden" : ""} ${isPlayer ? "bg-cyan-400 text-black" : "bg-black/70 text-white"}`}
+        className={`whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-bold shadow ${hidden ? "hidden" : ""} ${isPlayer ? "bg-cyan-400 text-black" : "bg-black/75 text-white"}`}
       >
         {isPlayer ? "YOU" : name}
         {!isPlayer && <span className="ml-1 font-normal opacity-60">{role}</span>}
@@ -327,7 +352,7 @@ function ActorBubble({ id }: { id: string }) {
   );
 }
 
-/** One character (player or NPC). Position comes from the walker; the pose comes from the locomotion engine. */
+/** One character (player or NPC). Position comes from the walker; pose comes from locomotion. */
 function ActorView({ a, selected, editable }: { a: SActor; selected: boolean; editable: boolean }) {
   const key = JSON.stringify(a.config);
   const rig = useMemo(() => buildRig(a.config), [key]);
@@ -336,6 +361,7 @@ function ActorView({ a, selected, editable }: { a: SActor; selected: boolean; ed
   const camMode = useSandbox((s) => s.camMode);
   const shading = useSandbox((s) => s.shading);
   const xrayOpacity = useSandbox((s) => s.xrayOpacity);
+  const storyPlaying = useSandbox((s) => s.storyPlaying);
   const patchActor = useSandbox((s) => s.patchActor);
   const setEditing = useSandbox((s) => s.setEditing);
   useEffect(() => () => rig.dispose(), [rig]);
@@ -381,6 +407,7 @@ function ActorView({ a, selected, editable }: { a: SActor; selected: boolean; ed
         name={a.id}
         scale={0.9}
         onPointerDown={(e) => {
+          if (useSandbox.getState().storyPlaying) return;
           e.stopPropagation();
           const id = a.id;
           setPending(e, (btn) => {
@@ -389,14 +416,24 @@ function ActorView({ a, selected, editable }: { a: SActor; selected: boolean; ed
         }}
       >
         <primitive object={rig.root} />
-        {selected && (
+        {/* Soft ground contact shadow disc */}
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.015, 0]} raycast={() => null}>
+          <circleGeometry args={[0.42, 24]} />
+          <meshBasicMaterial color="#000000" transparent opacity={0.28} depthWrite={false} />
+        </mesh>
+        {selected && !storyPlaying && (
           <mesh rotation-x={-Math.PI / 2} position={[0, 0.03, 0]} raycast={() => null}>
             <ringGeometry args={[0.55, 0.7, 40]} />
             <meshBasicMaterial color={isPlayer ? "#22d3ee" : "#e87d0d"} transparent opacity={0.9} depthWrite={false} />
           </mesh>
         )}
         <ActorBubble id={a.id} />
-        <NameTag name={a.name} role={a.role} isPlayer={isPlayer} hidden={isPlayer && camMode === "first"} />
+        <NameTag
+          name={a.name}
+          role={a.role}
+          isPlayer={isPlayer}
+          hidden={(isPlayer && camMode === "first") || storyPlaying}
+        />
       </group>
       {selected && editable && (
         <TransformControls
@@ -452,7 +489,7 @@ function FpsHands() {
 
   useFrame((_, dt) => {
     const st = useSandbox.getState();
-    root.visible = st.camMode === "first";
+    root.visible = st.camMode === "first" && !st.storyPlaying;
     if (!root.visible) return;
     const pid = st.playerId;
     const w = pid ? sim.walkers.get(pid) : undefined;
@@ -502,7 +539,7 @@ function FpsHands() {
 
 /**
  * Places the camera for the active view:
- * orbit (OrbitControls), fly (free WASD flight), third person (behind and right of you), first person (your eyes).
+ * Story Director shots when playing story, or OrbitControls / Fly / Third-person / First-person.
  */
 function CameraDirector() {
   const camera = useThree((s) => s.camera);
@@ -530,10 +567,9 @@ function CameraDirector() {
       if (from !== "fly") {
         cam.fly.copy(camera.position);
         if (from === "orbit") {
-          const d = new THREE.Vector3();
-          camera.getWorldDirection(d);
-          cam.yaw = Math.atan2(-d.x, -d.z);
-          cam.pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+          camera.getWorldDirection(_look);
+          cam.yaw = Math.atan2(-_look.x, -_look.z);
+          cam.pitch = Math.asin(THREE.MathUtils.clamp(_look.y, -1, 1));
         }
       }
       return;
@@ -552,10 +588,11 @@ function CameraDirector() {
     const f = focusPoint();
     const focus = new THREE.Vector3(f.x, f.y + 1.2, f.z);
     const shots: Record<string, [THREE.Vector3, THREE.Vector3]> = {
-      wide: [new THREE.Vector3(0, 16, 30), new THREE.Vector3(0, 0, 0)],
-      top: [new THREE.Vector3(0, 60, 0.01), new THREE.Vector3(0, 0, 0)],
-      side: [new THREE.Vector3(40, 8, 0), new THREE.Vector3(0, 0, 0)],
-      close: [focus.clone().add(new THREE.Vector3(0, 2.2, 5)), focus.clone()],
+      wide: [new THREE.Vector3(0, 14, 28), new THREE.Vector3(0, 1, 0)],
+      top: [new THREE.Vector3(0, 56, 0.01), new THREE.Vector3(0, 0, 0)],
+      side: [new THREE.Vector3(34, 8, 0), new THREE.Vector3(0, 1, 0)],
+      front: [new THREE.Vector3(0, 7, 26), new THREE.Vector3(0, 1, 0)],
+      close: [focus.clone().add(new THREE.Vector3(0, 1.8, 4.4)), focus.clone()],
     };
     const pick = shots[cmd.preset];
     if (!pick) return;
@@ -566,34 +603,55 @@ function CameraDirector() {
   }, [cmd.nonce]);
 
   useFrame((_, dt) => {
-    const m = useSandbox.getState().camMode;
+    const st = useSandbox.getState();
+    const d = Math.min(dt, 0.05);
+
+    // Cinematic Story Director camera damping (no fighting with OrbitControls)
+    if (st.storyPlaying) {
+      const beat = st.storyBeats[storyRuntime.idx];
+      if (beat) {
+        evalStoryCamera(_storyPos, _storyTarget, beat, storyRuntime.elapsed);
+        const alpha = 1 - Math.exp(-4.8 * d);
+        camera.position.lerp(_storyPos, alpha);
+        _smoothTarget.lerp(_storyTarget, alpha);
+        const ctrl = activeSandboxOrbit || controls;
+        if (ctrl && ctrl.target) ctrl.target.copy(_smoothTarget);
+        camera.lookAt(_smoothTarget);
+      }
+      return;
+    }
+
+    const m = st.camMode;
     if (m === "orbit") return;
     if (m === "fly") {
-      const look = lookDir(cam.yaw, cam.pitch);
-      const right = new THREE.Vector3().crossVectors(look, UP).normalize();
-      const v = new THREE.Vector3();
-      if (keys.has("w")) v.add(look);
-      if (keys.has("s")) v.sub(look);
-      if (keys.has("d")) v.add(right);
-      if (keys.has("a")) v.sub(right);
-      if (keys.has("e") || keys.has("space")) v.y += 1;
-      if (keys.has("q") || keys.has("control") || keys.has("c")) v.y -= 1;
-      if (v.lengthSq() > 0) cam.fly.addScaledVector(v.normalize(), 7 * (keys.has("shift") ? 3 : 1) * dt);
+      _look.copy(lookDir(cam.yaw, cam.pitch));
+      _right.crossVectors(_look, UP).normalize();
+      _moveV.set(0, 0, 0);
+      if (keys.has("w")) _moveV.add(_look);
+      if (keys.has("s")) _moveV.sub(_look);
+      if (keys.has("d")) _moveV.add(_right);
+      if (keys.has("a")) _moveV.sub(_right);
+      if (keys.has("e") || keys.has("space")) _moveV.y += 1;
+      if (keys.has("q") || keys.has("control") || keys.has("c")) _moveV.y -= 1;
+      if (_moveV.lengthSq() > 0) cam.fly.addScaledVector(_moveV.normalize(), 7 * (keys.has("shift") ? 3 : 1) * d);
       camera.position.copy(cam.fly);
-      camera.quaternion.setFromEuler(new THREE.Euler(cam.pitch, cam.yaw, 0, "YXZ"));
+      _euler.set(cam.pitch, cam.yaw, 0, "YXZ");
+      camera.quaternion.setFromEuler(_euler);
       return;
     }
     const f = focusPoint();
     if (m === "third") {
-      const look = lookDir(cam.yaw, cam.pitch);
-      const right = new THREE.Vector3().crossVectors(look, UP).normalize();
-      smooth.lerp(new THREE.Vector3(f.x, f.y + 1.45, f.z), 1 - Math.exp(-dt * 16));
-      const aim = smooth.clone().addScaledVector(right, 0.55);
-      camera.position.copy(aim).addScaledVector(look, -cam.dist);
+      _look.copy(lookDir(cam.yaw, cam.pitch));
+      _right.crossVectors(_look, UP).normalize();
+      _aim.set(f.x, f.y + 1.45, f.z);
+      smooth.lerp(_aim, 1 - Math.exp(-d * 16));
+      _aim.copy(smooth).addScaledVector(_right, 0.55);
+      camera.position.copy(_aim).addScaledVector(_look, -cam.dist);
     } else {
       camera.position.set(f.x, f.y + 1.6, f.z);
     }
-    camera.quaternion.setFromEuler(new THREE.Euler(cam.pitch, cam.yaw, 0, "YXZ"));
+    _euler.set(cam.pitch, cam.yaw, 0, "YXZ");
+    camera.quaternion.setFromEuler(_euler);
   });
   return null;
 }
@@ -605,7 +663,7 @@ function InputBridge() {
     const canvas = gl.domElement;
     const onDown = (e: MouseEvent) => {
       const st = useSandbox.getState();
-      if (st.camMode === "orbit" || st.convo || e.button !== 0) return;
+      if (st.camMode === "orbit" || st.storyPlaying || st.convo || e.button !== 0) return;
       if (document.pointerLockElement !== canvas) {
         try {
           canvas.requestPointerLock();
@@ -638,7 +696,7 @@ function InputBridge() {
   return null;
 }
 
-/** Per-frame simulation: player movement, NPC brains, carried items, object mechanics and saving. */
+/** Per-frame simulation: player movement, NPC brains, Story Director, carried items, object mechanics. */
 function SimLoop() {
   useFrame((_, dt) => {
     const d = Math.min(dt, 0.05);
@@ -649,7 +707,7 @@ function SimLoop() {
     for (const a of st.actors) ensureWalker(a.id, a.startX, a.startZ, a.startYaw);
     for (const id of Array.from(sim.walkers.keys())) if (!ids.has(id)) sim.walkers.delete(id);
 
-    const live = st.play || st.scriptRunning;
+    const live = st.play || st.scriptRunning || st.storyPlaying;
     const inConvo = !!st.convo;
     const pw = pid ? sim.walkers.get(pid) : undefined;
     if (st.play && pid && pw) {
@@ -667,7 +725,11 @@ function SimLoop() {
       });
     }
 
-    tickScripts(d, st.objects, st.blocks);
+    if (st.storyPlaying) {
+      tickStory(d, st.objects, st.blocks);
+    } else {
+      tickScripts(d, st.objects, st.blocks);
+    }
 
     if (!live && !script.talk) {
       for (const a of st.actors) {
@@ -692,6 +754,8 @@ function SimLoop() {
       const p = poseOf(o, sim.t);
       g.position.set(p.x, p.y, p.z);
       g.rotation.set(p.pitch ?? 0, p.yaw, p.roll ?? 0, "YXZ");
+      const sc = o.scale ?? [1, 1, 1];
+      g.scale.set(sc[0], sc[1], sc[2]);
       if (g.userData.spin || ASSET_MAP[o.assetId]?.mech) {
         const prop = g.getObjectByName("prop");
         if (prop) prop.rotation.z += d * 25;
@@ -703,38 +767,15 @@ function SimLoop() {
   return null;
 }
 
-function Env({ world }: { world: WorldDef }) {
-  return (
-    <>
-      <SkyDome top={world.skyTop} bottom={world.skyBottom} />
-      <fog attach="fog" args={[world.fog, 90, 600]} />
-      <ambientLight intensity={world.ambient} />
-      <hemisphereLight args={[world.skyTop, world.ground, world.ambient * 0.6]} />
-      <directionalLight
-        position={world.sunPos}
-        intensity={world.sun}
-        color={world.sunColor}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-45}
-        shadow-camera-right={45}
-        shadow-camera-top={45}
-        shadow-camera-bottom={-45}
-        shadow-camera-far={400}
-        shadow-bias={-0.0008}
-      />
-    </>
-  );
-}
-
 function SandboxScene() {
   const worldId = useSandbox((s) => s.worldId);
-  const world = worldById(worldId);
+  const env = useSandbox((s) => s.env);
   const objects = useSandbox((s) => s.objects);
   const selectedId = useSandbox((s) => s.selectedId);
   const actors = useSandbox((s) => s.actors);
   const selectedActorId = useSandbox((s) => s.selectedActorId);
   const play = useSandbox((s) => s.play);
+  const storyPlaying = useSandbox((s) => s.storyPlaying);
   const camMode = useSandbox((s) => s.camMode);
 
   useEffect(() => installPointerUp(), []);
@@ -756,7 +797,6 @@ function SandboxScene() {
       if (k === "space" || e.key.startsWith("Arrow")) e.preventDefault();
       const st = useSandbox.getState();
 
-      // A conversation takes over the keyboard: numbers pick an option, Esc ends it.
       if (st.convo) {
         if (k === "escape") {
           e.preventDefault();
@@ -789,6 +829,10 @@ function SandboxScene() {
         return;
       }
       if (k === "escape") {
+        if (st.storyPlaying) {
+          stopStory();
+          return;
+        }
         if (document.pointerLockElement) document.exitPointerLock();
         st.setTool("select");
         st.selectObj(null);
@@ -822,7 +866,7 @@ function SandboxScene() {
         return;
       }
 
-      if (!st.play && st.camMode === "orbit") {
+      if (!st.play && !st.storyPlaying && st.camMode === "orbit") {
         if (k === "q") {
           st.setTool("select");
           return;
@@ -898,7 +942,6 @@ function SandboxScene() {
     };
   }, []);
 
-  // Play start: switch to the gaming camera. Play stop: back to the Blender-style orbit view and reset the world.
   useEffect(() => {
     const st = useSandbox.getState();
     if (play) {
@@ -913,15 +956,40 @@ function SandboxScene() {
 
   return (
     <>
-      <color attach="background" args={[world.skyBottom]} />
-      <Env world={world} />
-      <Ground color={world.ground} />
+      <SandboxLightingPipeline />
+      <SandboxWorldStage
+        worldId={worldId}
+        env={env}
+        showBuildGrid={!play && !storyPlaying && env.showGrid}
+        onGroundMove={(pt) => {
+          ghostState.on = true;
+          ghostState.x = pt.x;
+          ghostState.z = pt.z;
+          ghostState.cell = cellOf(pt, UP);
+        }}
+        onGroundOut={() => {
+          ghostState.on = false;
+        }}
+        onGroundDown={(e) => {
+          const point = e.point.clone();
+          setPending(e, (btn) => {
+            const st = useSandbox.getState();
+            if (st.play || st.storyPlaying) return;
+            if (st.tool === "asset" && btn === 0) placeAsset(point.x, point.z, 0);
+            else if (st.tool === "block" && btn === 0) st.placeBlock(keyOf(cellOf(point, UP)), st.blockColor);
+            else if (btn === 0) {
+              st.selectObj(null);
+              st.selectActor(null);
+            }
+          });
+        }}
+      />
       {objects.map((o) => (
-        <ObjectView key={o.id} o={o} selected={o.id === selectedId} editable={!play} />
+        <ObjectView key={o.id} o={o} selected={o.id === selectedId} editable={!play && !storyPlaying} />
       ))}
       <BlockLayer />
       {actors.map((a) => (
-        <ActorView key={a.id} a={a} selected={a.id === selectedActorId} editable={!play} />
+        <ActorView key={a.id} a={a} selected={a.id === selectedActorId} editable={!play && !storyPlaying} />
       ))}
       <Ghost />
       <SimLoop />
@@ -933,23 +1001,24 @@ function SandboxScene() {
           activeSandboxOrbit = el;
         }}
         makeDefault
-        enabled={camMode === "orbit"}
+        enabled={camMode === "orbit" && !storyPlaying}
         enableDamping
         dampingFactor={0.12}
         target={[0, 1.2, 0]}
         mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN }}
         maxPolarAngle={Math.PI * 0.49}
         minDistance={2}
-        maxDistance={400}
+        maxDistance={320}
       />
     </>
   );
 }
 
-/** Mode switch shown on top of the viewport (Blender-style view menu). */
+/** Mode switch shown on top-left of the viewport. Solid high-contrast bar without backdrop-blur. */
 function ModeBar() {
   const camMode = useSandbox((s) => s.camMode);
   const setCamMode = useSandbox((s) => s.setCamMode);
+  const storyPlaying = useSandbox((s) => s.storyPlaying);
   const items: { id: CamMode; label: string }[] = [
     { id: "orbit", label: "Orbit" },
     { id: "fly", label: "Fly" },
@@ -957,12 +1026,15 @@ function ModeBar() {
     { id: "first", label: "First person" },
   ];
   return (
-    <div className="pointer-events-auto absolute left-2 top-2 flex gap-0.5 rounded-md bg-black/60 p-0.5 backdrop-blur">
+    <div className="pointer-events-auto absolute left-2.5 top-2.5 z-20 flex gap-0.5 rounded-lg border border-white/10 bg-[#0e1118]/92 p-0.5 shadow-lg">
       {items.map((it) => (
         <button
           key={it.id}
+          disabled={storyPlaying}
           onClick={() => setCamMode(it.id)}
-          className={`rounded px-2 py-1 text-[11px] font-semibold transition ${camMode === it.id ? "bg-[#e87d0d] text-black" : "text-slate-300 hover:bg-white/10"}`}
+          className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
+            camMode === it.id ? "bg-[#e87d0d] text-black" : "text-slate-300 hover:bg-white/10 disabled:opacity-40"
+          }`}
         >
           {it.label}
         </button>
@@ -971,61 +1043,61 @@ function ModeBar() {
   );
 }
 
-/** Blender-style shading strip (Wireframe, Solid, Material, Zack D. X-Ray & Cutaway). */
+/** Shading, Grid, Macro Cut, and Quick Story strip on top-right of viewport. */
 function BlenderShadingStrip({ play, aspect }: { play: boolean; aspect: string }) {
   const shading = useSandbox((s) => s.shading);
   const setShading = useSandbox((s) => s.setShading);
   const xrayOpacity = useSandbox((s) => s.xrayOpacity);
   const setXrayOpacity = useSandbox((s) => s.setXrayOpacity);
   const setSbCam = useSandbox((s) => s.setSbCam);
+  const showGrid = useSandbox((s) => s.env.showGrid);
+  const updateEnv = useSandbox((s) => s.updateEnv);
+  const storyPlaying = useSandbox((s) => s.storyPlaying);
 
   return (
-    <div className="pointer-events-auto absolute right-2 top-2 flex items-center gap-1.5 rounded-lg bg-black/75 p-1 backdrop-blur border border-white/10 shadow-xl z-20">
-      {/* 4 Blender Shading Modes */}
+    <div className="pointer-events-auto absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0e1118]/92 p-1 shadow-xl">
       <div className="flex items-center gap-0.5 rounded-md bg-white/5 p-0.5">
         <button
           onClick={() => setShading("wireframe")}
           title="Wireframe View (Z)"
-          className={`flex h-6 w-6 items-center justify-center rounded text-xs transition ${
-            shading === "wireframe" ? "bg-amber-400 text-black font-bold shadow" : "text-slate-300 hover:bg-white/10"
+          className={`flex h-6 px-1.5 items-center justify-center rounded text-[10px] font-semibold transition ${
+            shading === "wireframe" ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/10"
           }`}
         >
-          🌐
+          Wire
         </button>
         <button
           onClick={() => setShading("solid")}
           title="Solid Clay View"
-          className={`flex h-6 w-6 items-center justify-center rounded text-xs transition ${
-            shading === "solid" ? "bg-amber-400 text-black font-bold shadow" : "text-slate-300 hover:bg-white/10"
+          className={`flex h-6 px-1.5 items-center justify-center rounded text-[10px] font-semibold transition ${
+            shading === "solid" ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/10"
           }`}
         >
-          ⚪
+          Clay
         </button>
         <button
           onClick={() => setShading("material")}
           title="Material Preview"
-          className={`flex h-6 w-6 items-center justify-center rounded text-xs transition ${
-            shading === "material" ? "bg-amber-400 text-black font-bold shadow" : "text-slate-300 hover:bg-white/10"
+          className={`flex h-6 px-1.5 items-center justify-center rounded text-[10px] font-semibold transition ${
+            shading === "material" ? "bg-amber-400 text-black shadow" : "text-slate-300 hover:bg-white/10"
           }`}
         >
-          🎨
+          Lit
         </button>
         <button
           onClick={() => setShading(shading === "xray" ? "material" : "xray")}
-          title="Zack D. X-Ray & Cutaway (Alt+Z)"
-          className={`flex h-6 px-1.5 items-center gap-1 rounded text-xs transition font-semibold ${
-            shading === "xray" ? "bg-cyan-400 text-black shadow animate-pulse" : "text-cyan-200 hover:bg-cyan-500/20"
+          title="X-Ray & Cutaway (Alt+Z)"
+          className={`flex h-6 px-1.5 items-center gap-1 rounded text-[10px] font-semibold transition ${
+            shading === "xray" ? "bg-cyan-400 text-black shadow" : "text-cyan-200 hover:bg-cyan-500/20"
           }`}
         >
-          <span>🩻</span>
-          <span className="text-[10px]">X-Ray</span>
+          X-Ray
         </button>
       </div>
 
-      {/* X-Ray Cutaway Opacity Slider */}
       {shading === "xray" && (
-        <div className="flex items-center gap-1.5 px-1 border-l border-white/10">
-          <span className="text-[10px] text-cyan-300 font-medium">Cutaway</span>
+        <div className="flex items-center gap-1.5 border-l border-white/10 px-1.5">
+          <span className="text-[10px] font-medium text-cyan-300">Opacity</span>
           <input
             type="range"
             min={0.1}
@@ -1033,26 +1105,106 @@ function BlenderShadingStrip({ play, aspect }: { play: boolean; aspect: string }
             step={0.05}
             value={xrayOpacity}
             onChange={(e) => setXrayOpacity(parseFloat(e.target.value))}
-            className="w-14 h-1 accent-cyan-400 bg-white/20 rounded cursor-pointer"
+            className="h-1 w-14 cursor-pointer rounded bg-white/20 accent-cyan-400"
             title={`Cutaway opacity: ${Math.round(xrayOpacity * 100)}%`}
           />
         </div>
       )}
 
-      {/* Zack D. Macro Glide Camera Preset */}
       <button
-        onClick={() => setSbCam("close")}
-        title="Zack D. Macro Camera Glide (Extreme Close-Up)"
-        className="flex items-center gap-1 rounded bg-gradient-to-r from-red-500/30 to-amber-500/30 border border-amber-500/40 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:brightness-125"
+        onClick={() => updateEnv({ showGrid: !showGrid })}
+        title="Toggle Build Stage Grid"
+        className={`flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-semibold transition ${
+          showGrid ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/10"
+        }`}
       >
-        <span>🎬</span>
-        <span>Macro</span>
+        <Grid3X3 className="h-3 w-3" />
+        Grid
       </button>
 
-      <span className="rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-semibold text-slate-300">{aspect}</span>
-      <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${play ? "bg-emerald-500/90 text-black" : "bg-[#e87d0d]/90 text-black"}`}>
-        {play ? "PLAY" : "EDIT"}
+      <button
+        onClick={() => setSbCam("wide")}
+        title="Wide Establishing Framing"
+        className="rounded bg-white/10 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/20"
+      >
+        Wide
+      </button>
+
+      <button
+        onClick={() => (storyPlaying ? stopStory() : startStory(0))}
+        title={storyPlaying ? "Stop Story Film" : "Play Story Film"}
+        className={`flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold transition ${
+          storyPlaying
+            ? "bg-red-500 text-white hover:bg-red-400"
+            : "bg-indigo-500 text-white hover:bg-indigo-400"
+        }`}
+      >
+        <Film className="h-3 w-3" />
+        {storyPlaying ? "Stop Story" : "Tell Story"}
+      </button>
+
+      <span className="rounded bg-black/50 px-1.5 py-0.5 text-[9px] font-semibold tabular-nums text-slate-300">{aspect}</span>
+      <span
+        className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
+          storyPlaying ? "bg-indigo-400 text-black" : play ? "bg-emerald-400 text-black" : "bg-[#e87d0d] text-black"
+        }`}
+      >
+        {storyPlaying ? "STORY" : play ? "PLAY" : "EDIT"}
       </span>
+    </div>
+  );
+}
+
+/** Cinematic Story Subtitle & Transport overlay during Story playback. */
+function StoryOverlay() {
+  const storyPlaying = useSandbox((s) => s.storyPlaying);
+  const beatIdx = useSandbox((s) => s.storyBeatIdx);
+  const total = useSandbox((s) => s.storyBeats.length);
+  const caption = useSandbox((s) => s.storyCaption);
+  if (!storyPlaying || !caption) return null;
+
+  return (
+    <div className="pointer-events-auto absolute bottom-3 left-1/2 z-30 w-[min(680px,92%)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#0d1017]/94 px-4 py-3 shadow-2xl">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-indigo-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white tabular-nums">
+            Beat {beatIdx + 1} / {total}
+          </span>
+          <span className="text-xs font-semibold text-slate-300">{caption.title}</span>
+          {caption.speaker && (
+            <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-200">
+              {caption.speaker}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => jumpToBeat(beatIdx - 1)}
+            disabled={beatIdx <= 0}
+            className="rounded bg-white/10 p-1 text-slate-200 hover:bg-white/20 disabled:opacity-35"
+            title="Previous beat"
+          >
+            <SkipBack className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => jumpToBeat(beatIdx + 1)}
+            disabled={beatIdx >= total - 1}
+            className="rounded bg-white/10 p-1 text-slate-200 hover:bg-white/20 disabled:opacity-35"
+            title="Next beat"
+          >
+            <SkipForward className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => stopStory()}
+            className="ml-1 flex items-center gap-1 rounded bg-red-500/25 px-2 py-1 text-[11px] font-semibold text-red-200 hover:bg-red-500/40"
+          >
+            <Square className="h-3 w-3" /> Stop
+          </button>
+        </div>
+      </div>
+      {caption.text && (
+        <p className="text-sm font-medium leading-relaxed text-white">“{caption.text}”</p>
+      )}
     </div>
   );
 }
@@ -1075,7 +1227,7 @@ function PlayHud() {
     return () => window.clearInterval(id);
   }, []);
   return (
-    <div className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/60 px-2.5 py-1.5 font-mono text-[11px] text-emerald-200">
+    <div className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/10 bg-[#0e1118]/90 px-2.5 py-1.5 font-mono text-[11px] tabular-nums text-emerald-200">
       {info.mode} · {info.speed.toFixed(1)} m/s{info.held ? ` · holding ${info.held}` : ""}
     </div>
   );
@@ -1103,7 +1255,7 @@ function TalkPrompt() {
       onClick={() => beginTalk(near.id)}
       className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-cyan-400 px-4 py-1.5 text-xs font-bold text-black shadow-lg hover:bg-cyan-300"
     >
-      💬 Talk to {near.name} <span className="opacity-60">[E]</span>
+      Talk to {near.name} <span className="opacity-60">[E]</span>
     </button>
   );
 }
@@ -1118,7 +1270,7 @@ function ConversationPanel() {
   }, [id]);
   if (!convo || !actor) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-1/2 w-[min(680px,94%)] -translate-x-1/2 rounded-xl border border-white/10 bg-[#101216]/95 p-3 shadow-2xl backdrop-blur">
+    <div className="pointer-events-auto absolute bottom-3 left-1/2 z-30 w-[min(680px,94%)] -translate-x-1/2 rounded-xl border border-white/15 bg-[#101216]/96 p-3 shadow-2xl">
       <div className="mb-2 flex items-center gap-2">
         <div className="h-8 w-8 rounded-full" style={{ background: `linear-gradient(135deg, ${actor.config.top}, ${actor.config.skin})` }} />
         <div className="min-w-0 flex-1">
@@ -1156,6 +1308,7 @@ export function SandboxView() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef({ w: 0, h: 0 });
   const [, setTick] = useState(0);
+  const [contextLost, setContextLost] = useState(false);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -1179,17 +1332,29 @@ export function SandboxView() {
         {w > 0 && (
           <ViewportErrorBoundary label="Sandbox · 3D">
             <Canvas
-              shadows
-              dpr={[1, 2]}
+              shadows={!isSoftwareWebGL}
+              dpr={isSoftwareWebGL ? [1, 1.5] : [1, 2]}
               gl={{ preserveDrawingBuffer: true, antialias: true }}
-              camera={{ position: [0, 4, 14], fov: camMode === "first" ? 70 : 55, near: 0.05, far: 1500 }}
+              camera={{ position: [0, 6.5, 18], fov: camMode === "first" ? 70 : 50, near: 0.08, far: 1400 }}
               onCreated={({ gl }) => {
                 runtime.canvas = gl.domElement;
+                gl.domElement.addEventListener("webglcontextlost", (e) => {
+                  e.preventDefault();
+                  setContextLost(true);
+                });
+                gl.domElement.addEventListener("webglcontextrestored", () => {
+                  setContextLost(false);
+                });
               }}
             >
               <SandboxScene />
             </Canvas>
           </ViewportErrorBoundary>
+        )}
+        {contextLost && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 text-xs font-semibold text-amber-200">
+            Restoring 3D graphics context…
+          </div>
         )}
         <ModeBar />
         <BlenderShadingStrip play={play} aspect={aspect} />
@@ -1197,6 +1362,7 @@ export function SandboxView() {
         {play && <PlayHud />}
         <TalkPrompt />
         <ConversationPanel />
+        <StoryOverlay />
       </div>
     </div>
   );

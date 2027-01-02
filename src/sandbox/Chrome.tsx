@@ -21,8 +21,11 @@ export function MenuBar() {
   const menus: Record<string, MenuItem[]> = {
     File: [
       { label: "New empty scene", run: () => useSandbox.getState().clearScene() },
-      { label: "Load market demo", run: () => useSandbox.getState().loadMarketDemo() },
-      { label: "Reset to starter scene", run: () => useSandbox.getState().resetSandbox() },
+      { label: "Starter: Town Square", run: () => useSandbox.getState().loadSceneTemplate("starter") },
+      { label: "Story Kit: Market Festival", run: () => useSandbox.getState().loadSceneTemplate("market") },
+      { label: "Story Kit: Forest Mystery", run: () => useSandbox.getState().loadSceneTemplate("forest-camp") },
+      { label: "Story Kit: Neon City Chase", run: () => useSandbox.getState().loadSceneTemplate("city-chase") },
+      { label: "Story Kit: Desert Oasis", run: () => useSandbox.getState().loadSceneTemplate("desert-oasis") },
     ],
     Edit: [
       { label: "Undo", hint: "Ctrl+Z", run: () => useSandbox.getState().undo() },
@@ -208,6 +211,7 @@ export function Outliner() {
 
 export function StatusBar() {
   const play = useSandbox((s) => s.play);
+  const storyPlaying = useSandbox((s) => s.storyPlaying);
   const camMode = useSandbox((s) => s.camMode);
   const selectedId = useSandbox((s) => s.selectedId);
   const selectedActorId = useSandbox((s) => s.selectedActorId);
@@ -219,17 +223,19 @@ export function StatusBar() {
       ? ASSET_MAP[objects.find((o) => o.id === selectedId)?.assetId ?? ""]?.name
       : undefined;
   const modeLabel: Record<CamMode, string> = { orbit: "Orbit", fly: "Fly", third: "Third person", first: "First person" };
-  const hint = play
-    ? camMode === "fly"
-      ? "Fly: WASD move · Q/E down/up · Shift fast · click view to capture mouse"
-      : "WASD move · Shift run · Space jump · G grab/drop · T throw · E talk / enter car · F dance · click view for mouse look · P stop"
-    : camMode === "fly"
-      ? "Fly: WASD move · Q/E down/up · Shift fast · click view to capture mouse · V next view"
-      : "Q select · W move · E rotate · R scale · [ ] rotate 15° · Shift+A add · P play · V camera · drag orbit · right-drag pan · wheel zoom";
+  const hint = storyPlaying
+    ? "Story Director playing · use Prev / Next / Stop or press Esc to return to Edit mode"
+    : play
+      ? camMode === "fly"
+        ? "Fly: WASD move · Q/E down/up · Shift fast · click view to capture mouse"
+        : "WASD move · Shift run · Space jump · G grab/drop · T throw · E talk / enter car · F dance · P stop"
+      : camMode === "fly"
+        ? "Fly: WASD move · Q/E down/up · Shift fast · click view to capture mouse · V next view"
+        : "Q select · W move · E rotate · R scale · [ ] rotate 15° · Shift+A add · P play · V camera · drag orbit · right-drag pan";
   return (
     <div className="flex h-6 shrink-0 items-center gap-4 border-t border-black/50 bg-[#17191e] px-3 text-[10px] text-slate-400">
       <span className="font-semibold text-slate-200">
-        {play ? "PLAY" : "EDIT"} · {modeLabel[camMode]}
+        {storyPlaying ? "STORY" : play ? "PLAY" : "EDIT"} · {modeLabel[camMode]}
       </span>
       <span className="min-w-0 flex-1 truncate">{hint}</span>
       {selName && <span className="text-[#e87d0d]">{selName}</span>}
