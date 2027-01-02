@@ -88,6 +88,318 @@ function solve2BoneIK(
   return { ex, ey, hx, hy };
 }
 
+function drawStatic2DBackgroundToCtx(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  scale: number,
+  stageSet: StageSetId,
+  artStyle2D: ArtStyle2D,
+) {
+  const safeScale = Math.max(0.2, scale);
+  const ink = "#1a0e09";
+  if (stageSet === "palace" || artStyle2D === "folk2d" && stageSet === "studio") {
+    // Authentic Krish Trish & Baltiboy Painted Chamber / Palace Mural Backdrop
+    ctx.fillStyle = stageSet === "palace" ? "#d6b26a" : "#c79a4b";
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle parchment grain wash stripes (guarded step >= 8)
+    ctx.fillStyle = "rgba(120, 53, 15, 0.05)";
+    const stripeStep = Math.max(8, 48 * safeScale);
+    for (let x = 0; x < w; x += stripeStep) {
+      ctx.fillRect(x, 0, 18 * safeScale, h);
+    }
+
+    // Terracotta wainscoting / dado wall & floor
+    const wallY = h * 0.68;
+    ctx.fillStyle = "#914624";
+    ctx.fillRect(0, wallY, w, h - wallY);
+    ctx.fillStyle = "#723217";
+    ctx.fillRect(0, wallY, w, 10 * safeScale);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(0, wallY);
+    ctx.lineTo(w, wallY);
+    ctx.stroke();
+
+    // Repeating white lotus-bud / flame frieze along dado rail
+    const step = Math.max(8, 34 * safeScale);
+    for (let x = 16 * safeScale; x < w - 10; x += step) {
+      ctx.fillStyle = "#fef3c7";
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x, wallY);
+      ctx.quadraticCurveTo(x - 10 * safeScale, wallY - 16 * safeScale, x, wallY - 30 * safeScale);
+      ctx.quadraticCurveTo(x + 10 * safeScale, wallY - 16 * safeScale, x, wallY);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.ellipse(x, wallY - 12 * safeScale, 2.6 * safeScale, 5 * safeScale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Upper-right sunlit palace alcove / window ringed with white petals
+    const wx = w * 0.84;
+    const wy = h * 0.06;
+    const ww = 128 * safeScale;
+    const wh = 82 * safeScale;
+    ctx.fillStyle = "#9a4a24";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(wx - 10 * safeScale, wy - 10 * safeScale, ww + 20 * safeScale, wh + 20 * safeScale, 8 * safeScale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fef9ec";
+    ctx.fillRect(wx, wy, ww, wh);
+    ctx.strokeRect(wx, wy, ww, wh);
+    // Sunburst petals below alcove
+    for (let i = 0; i < 6; i++) {
+      const px = wx + i * 24 * safeScale;
+      const py = wy + wh + 22 * safeScale;
+      ctx.fillStyle = "#fef3c7";
+      ctx.beginPath();
+      ctx.moveTo(px, py - 8 * safeScale);
+      ctx.lineTo(px - 6 * safeScale, py + 8 * safeScale);
+      ctx.lineTo(px + 6 * safeScale, py + 8 * safeScale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (stageSet === "coconut") {
+    // Authentic KTB Outdoor Sky, Puff Clouds & Stylized Coconut Palm Groves
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.78);
+    sky.addColorStop(0, "#3b82f6");
+    sky.addColorStop(1, "#7dd3fc");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Soft white puff clouds
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    const drawCloud = (cx: number, cy: number, cs: number) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24 * cs, 0, Math.PI * 2);
+      ctx.arc(cx + 22 * cs, cy - 8 * cs, 28 * cs, 0, Math.PI * 2);
+      ctx.arc(cx + 48 * cs, cy, 22 * cs, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawCloud(w * 0.14, h * 0.18, scale);
+    drawCloud(w * 0.56, h * 0.13, scale * 0.9);
+    drawCloud(w * 0.82, h * 0.24, scale * 0.85);
+
+    // Lush rolling hills & courtyard ground
+    const floorY = h * 0.76;
+    ctx.fillStyle = "#4d7c0f";
+    ctx.beginPath();
+    ctx.moveTo(0, floorY);
+    ctx.quadraticCurveTo(w * 0.28, floorY - 56 * scale, w * 0.55, floorY - 12 * scale);
+    ctx.quadraticCurveTo(w * 0.8, floorY - 48 * scale, w, floorY - 8 * scale);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#84cc16";
+    ctx.fillRect(0, floorY + 8, w, h - floorY);
+
+    // Tall segmented KTB Coconut Trees left & right
+    const paintPalm = (px: number, py: number, lean: number, sc: number) => {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(sc, sc);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.2;
+      // Segmented trunk
+      for (let i = 0; i < 8; i++) {
+        const y0 = -i * 28;
+        const x0 = lean * i * 3.5;
+        ctx.fillStyle = i % 2 === 0 ? "#ca8a04" : "#a16207";
+        ctx.beginPath();
+        ctx.roundRect(x0 - 11 + i * 0.5, y0 - 30, 22 - i * 1.0, 30, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+      const topX = lean * 24;
+      const topY = -224;
+      // Pale cream coconuts & yellow blossoms
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(topX - 10, topY + 12, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fef3c7";
+      for (const [nx, ny] of [[-12, 2], [0, 6], [12, 2]]) {
+        ctx.beginPath();
+        ctx.arc(topX + nx, topY + ny, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Veined dark-green geometric palm fronds
+      for (const ang of [-2.4, -1.7, -0.9, -0.2, 0.5, 1.2]) {
+        ctx.save();
+        ctx.translate(topX, topY);
+        ctx.rotate(ang);
+        ctx.fillStyle = "#166534";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(46, -24, 96, 8);
+        ctx.quadraticCurveTo(46, 22, 0, 0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.lineWidth = 1.6;
+        for (let vx = 18; vx < 82; vx += 14) {
+          ctx.beginPath();
+          ctx.moveTo(vx, -2);
+          ctx.lineTo(vx + 6, -12);
+          ctx.moveTo(vx, 2);
+          ctx.lineTo(vx + 6, 12);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+    paintPalm(w * 0.1, floorY + 14, 0.6, scale * 1.15);
+    paintPalm(w * 0.9, floorY + 14, -0.6, scale * 1.1);
+    return;
+  }
+
+  if (stageSet === "farm" || artStyle2D === "folk2d") {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, stageSet === "farm" ? "#0284c7" : "#78350f");
+    sky.addColorStop(0.55, stageSet === "farm" ? "#bae6fd" : "#b45309");
+    sky.addColorStop(1, stageSet === "farm" ? "#4d7c0f" : "#451a03");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    const horizonY = h * 0.72;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.quadraticCurveTo(w * 0.25, horizonY - 82 * scale, w * 0.52, horizonY - 18 * scale);
+    ctx.quadraticCurveTo(w * 0.78, horizonY - 90 * scale, w, horizonY - 10 * scale);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fillStyle = stageSet === "farm" ? "#3f6212" : "#5c2d16";
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = stageSet === "farm" ? "#4d7c0f" : "#6b381d";
+    ctx.fillRect(0, horizonY + 12, w, h - horizonY);
+    if (stageSet === "farm") {
+      ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.fillRect(0, horizonY + 18, w, 24 * scale);
+    }
+
+    // Thatched Mud Cottage on left
+    const hutX = w * 0.14;
+    const hutY = horizonY + 14;
+    ctx.fillStyle = "#8a4221";
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    ctx.fillRect(hutX - 54 * scale, hutY - 88 * scale, 108 * scale, 88 * scale);
+    ctx.strokeRect(hutX - 54 * scale, hutY - 88 * scale, 108 * scale, 88 * scale);
+    ctx.fillStyle = "#2d160c";
+    ctx.fillRect(hutX - 16 * scale, hutY - 58 * scale, 32 * scale, 58 * scale);
+    ctx.strokeRect(hutX - 16 * scale, hutY - 58 * scale, 32 * scale, 58 * scale);
+    ctx.fillStyle = "#a16207";
+    ctx.beginPath();
+    ctx.moveTo(hutX - 74 * scale, hutY - 82 * scale);
+    ctx.quadraticCurveTo(hutX, hutY - 152 * scale, hutX + 74 * scale, hutY - 82 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    return;
+  }
+
+  const palettes: Record<StageSetId, [string, string, string, string]> = {
+    studio: ["#1c1f2b", "#25293b", "#161822", "rgba(251, 191, 36, 0.22)"],
+    palace: ["#92400e", "#d6b26a", "#723217", "rgba(254, 243, 199, 0.2)"],
+    coconut: ["#1d4ed8", "#60a5fa", "#3f6212", "rgba(254, 249, 195, 0.22)"],
+    podcast: ["#1f1829", "#34223a", "#17111f", "rgba(245, 158, 11, 0.24)"],
+    temple: ["#26121b", "#4f1e24", "#1b0d12", "rgba(255, 122, 24, 0.28)"],
+    street: ["#181d2b", "#2b2438", "#12131d", "rgba(253, 230, 138, 0.2)"],
+    park: ["#1f4e70", "#4da1a9", "#214e34", "rgba(254, 240, 138, 0.26)"],
+    farm: ["#5aa9e6", "#bae6fd", "#3f7d20", "rgba(254, 249, 195, 0.32)"],
+  };
+  const [c0, c1, c2, glow] = palettes[stageSet];
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, c0);
+  bg.addColorStop(0.62, c1);
+  bg.addColorStop(1, c2);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const spot = ctx.createRadialGradient(w * 0.5, h * 0.44, 20 * scale, w * 0.5, h * 0.46, 320 * scale);
+  spot.addColorStop(0, glow);
+  spot.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, w, h);
+
+  const floorY = h * 0.78;
+  if (stageSet === "park") {
+    ctx.fillStyle = "#2b633c";
+    ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.beginPath();
+    ctx.arc(w * 0.2, h * 0.18, 36 * scale, 0, Math.PI * 2);
+    ctx.arc(w * 0.25, h * 0.16, 44 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (stageSet === "temple") {
+    ctx.fillStyle = "#2b1c1c";
+    ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.fillStyle = "rgba(70,45,38,0.72)";
+    for (const px of [w * 0.12, w * 0.88]) {
+      ctx.fillRect(px - 26 * scale, h * 0.08, 52 * scale, floorY - h * 0.08);
+    }
+  } else if (stageSet === "street") {
+    ctx.fillStyle = "#1c1f2b";
+    ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let y = 24; y < floorY; y += 26) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+  } else if (stageSet === "podcast") {
+    ctx.fillStyle = "#221a2b";
+    ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.strokeStyle = "rgba(245,158,11,0.08)";
+    ctx.lineWidth = 4;
+    for (let x = 20; x < w; x += 38) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, floorY);
+      ctx.stroke();
+    }
+  } else {
+    ctx.strokeStyle = "rgba(255,255,255,0.035)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+  }
+}
+
 function draw2DBackground(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -100,7 +412,9 @@ function draw2DBackground(
   greenScreenMode: GreenScreenMode,
   screenImg: HTMLImageElement | null,
   screenVideo: HTMLVideoElement | null,
-  t: number,
+  bgCache: HTMLCanvasElement,
+  cacheKeyRef: { current: string },
+  dpr: number,
 ) {
   const paintMediaCover = (
     media: HTMLImageElement | HTMLVideoElement,
@@ -145,208 +459,19 @@ function draw2DBackground(
   }
 
   if (!drewBg) {
-    if (artStyle2D === "folk2d") {
-      // Painterly Krish Trish & Baltiboy (Kalighat / Patachitra) Warm Watercolor & Striped Hills Backdrop
-      const skyPalettes: Record<StageSetId, [string, string, string]> = {
-        studio: ["#78350f", "#b45309", "#451a03"],
-        podcast: ["#4c1d95", "#9d174d", "#271029"],
-        temple: ["#7f1d1d", "#c2410c", "#2a0e0a"],
-        street: ["#312e81", "#7c2d12", "#1e1b2e"],
-        park: ["#0284c7", "#7dd3fc", "#3f6212"],
-        farm: ["#0369a1", "#bae6fd", "#4d7c0f"],
-      };
-      const [s0, s1, groundHex] = skyPalettes[stageSet];
-      const sky = ctx.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, s0);
-      sky.addColorStop(0.55, s1);
-      sky.addColorStop(1, groundHex);
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, w, h);
-
-      // Warm painted spotlight wash
-      const glow = ctx.createRadialGradient(w * 0.5, h * 0.42, 24 * scale, w * 0.5, h * 0.44, 340 * scale);
-      glow.addColorStop(0, "rgba(253, 224, 71, 0.24)");
-      glow.addColorStop(0.6, "rgba(217, 119, 6, 0.12)");
-      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, w, h);
-
-      // Decorative KTB-style undulating hills with painted folk stripe patterns
-      const horizonY = h * 0.72;
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY);
-      ctx.quadraticCurveTo(w * 0.25, horizonY - 85 * scale, w * 0.52, horizonY - 20 * scale);
-      ctx.quadraticCurveTo(w * 0.78, horizonY - 95 * scale, w, horizonY - 12 * scale);
-      ctx.lineTo(w, h);
-      ctx.lineTo(0, h);
-      ctx.closePath();
-      ctx.fillStyle = stageSet === "studio" ? "#5c2d16" : "#3f6212";
-      ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-      ctx.lineWidth = 6 * scale;
-      for (let x = -40; x < w + 40; x += 26 * scale) {
-        ctx.beginPath();
-        ctx.moveTo(x, horizonY - 100 * scale);
-        ctx.lineTo(x + 12 * scale, horizonY + 40);
-        ctx.stroke();
+    // Blit pre-rendered static background canvas in <0.1ms (zero per-frame gradient allocation!)
+    const key = `${w}x${h}@${dpr}:${stageSet}:${artStyle2D}`;
+    if (cacheKeyRef.current !== key) {
+      cacheKeyRef.current = key;
+      bgCache.width = Math.max(1, Math.round(w * dpr));
+      bgCache.height = Math.max(1, Math.round(h * dpr));
+      const bCtx = bgCache.getContext("2d");
+      if (bCtx) {
+        bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawStatic2DBackgroundToCtx(bCtx, w, h, scale, stageSet, artStyle2D);
       }
-      ctx.restore();
-      ctx.strokeStyle = "#1a0e09";
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-      ctx.restore();
-
-      // Foreground earthy painted mud courtyard
-      const floorGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-      floorGrad.addColorStop(0, stageSet === "farm" || stageSet === "park" ? "#4d7c0f" : "#6b381d");
-      floorGrad.addColorStop(1, "#241109");
-      ctx.fillStyle = floorGrad;
-      ctx.fillRect(0, horizonY + 12, w, h - horizonY);
-
-      // Textured Painted Thatched Mud Cottage silhouette on left background
-      ctx.save();
-      const hutX = w * 0.14;
-      const hutY = horizonY + 14;
-      ctx.fillStyle = "#8a4221";
-      ctx.strokeStyle = "#1a0e09";
-      ctx.lineWidth = 4;
-      ctx.fillRect(hutX - 58 * scale, hutY - 92 * scale, 116 * scale, 92 * scale);
-      ctx.strokeRect(hutX - 58 * scale, hutY - 92 * scale, 116 * scale, 92 * scale);
-      // Dark wooden doorway
-      ctx.fillStyle = "#2d160c";
-      ctx.fillRect(hutX - 18 * scale, hutY - 62 * scale, 36 * scale, 62 * scale);
-      ctx.strokeRect(hutX - 18 * scale, hutY - 62 * scale, 36 * scale, 62 * scale);
-      // Golden brown thatched straw roof
-      ctx.fillStyle = "#a16207";
-      ctx.beginPath();
-      ctx.moveTo(hutX - 78 * scale, hutY - 86 * scale);
-      ctx.quadraticCurveTo(hutX, hutY - 160 * scale, hutX + 78 * scale, hutY - 86 * scale);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = "#451a03";
-      ctx.lineWidth = 2.2;
-      for (let i = -3; i <= 3; i++) {
-        ctx.beginPath();
-        ctx.moveTo(hutX + i * 8 * scale, hutY - 132 * scale);
-        ctx.lineTo(hutX + i * 19 * scale, hutY - 88 * scale);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Painted Kalighat palm/banana fronds swaying gently on right edge
-      ctx.save();
-      const sway = Math.sin(t * 1.4) * 0.05;
-      ctx.translate(w * 0.9, horizonY + 18);
-      ctx.rotate(sway);
-      for (const ang of [-0.95, -0.5, -0.1]) {
-        ctx.save();
-        ctx.rotate(ang);
-        ctx.fillStyle = "#166534";
-        ctx.strokeStyle = "#1a0e09";
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.quadraticCurveTo(-24 * scale, -70 * scale, 0, -145 * scale);
-        ctx.quadraticCurveTo(26 * scale, -70 * scale, 0, 0);
-        ctx.fill();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(0, -140 * scale);
-        ctx.stroke();
-        ctx.restore();
-      }
-      ctx.restore();
-
-      // Soft warm film vignette border
-      const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-      vig.addColorStop(0, "rgba(0,0,0,0)");
-      vig.addColorStop(1, "rgba(18,8,4,0.42)");
-      ctx.fillStyle = vig;
-      ctx.fillRect(0, 0, w, h);
-    } else {
-  const palettes: Record<StageSetId, [string, string, string, string]> = {
-    studio: ["#1c1f2b", "#25293b", "#161822", "rgba(251, 191, 36, 0.22)"],
-    podcast: ["#1f1829", "#34223a", "#17111f", "rgba(245, 158, 11, 0.24)"],
-    temple: ["#26121b", "#4f1e24", "#1b0d12", "rgba(255, 122, 24, 0.28)"],
-    street: ["#181d2b", "#2b2438", "#12131d", "rgba(253, 230, 138, 0.2)"],
-    park: ["#1f4e70", "#4da1a9", "#214e34", "rgba(254, 240, 138, 0.26)"],
-    farm: ["#5aa9e6", "#bae6fd", "#3f7d20", "rgba(254, 249, 195, 0.32)"],
-  };
-  const [c0, c1, c2, glow] = palettes[stageSet];
-
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, c0);
-  bg.addColorStop(0.62, c1);
-  bg.addColorStop(1, c2);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
-  const spot = ctx.createRadialGradient(w * 0.5, h * 0.44, 20 * scale, w * 0.5, h * 0.46, 320 * scale);
-  spot.addColorStop(0, glow);
-  spot.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = spot;
-  ctx.fillRect(0, 0, w, h);
-
-  const floorY = h * 0.78;
-  if (stageSet === "park" || stageSet === "farm") {
-    ctx.fillStyle = stageSet === "farm" ? "#4d7c0f" : "#2b633c";
-    ctx.fillRect(0, floorY, w, h - floorY);
-    if (stageSet === "farm") {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
-      ctx.fillRect(0, floorY + 8, w, 26);
     }
-    ctx.fillStyle = "rgba(255,255,255,0.12)";
-    ctx.beginPath();
-    ctx.arc(w * 0.2 + Math.sin(t * 0.2) * 14, h * 0.18, 36 * scale, 0, Math.PI * 2);
-    ctx.arc(w * 0.25 + Math.sin(t * 0.2) * 14, h * 0.16, 44 * scale, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (stageSet === "temple") {
-    ctx.fillStyle = "#2b1c1c";
-    ctx.fillRect(0, floorY, w, h - floorY);
-    // Mythic stone columns
-    ctx.fillStyle = "rgba(70,45,38,0.65)";
-    for (const px of [w * 0.12, w * 0.88]) {
-      ctx.fillRect(px - 26 * scale, h * 0.08, 52 * scale, floorY - h * 0.08);
-    }
-  } else if (stageSet === "street") {
-    ctx.fillStyle = "#1c1f2b";
-    ctx.fillRect(0, floorY, w, h - floorY);
-    ctx.strokeStyle = "rgba(255,255,255,0.05)";
-    ctx.lineWidth = 1;
-    for (let y = 24; y < floorY; y += 26) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-  } else if (stageSet === "podcast") {
-    ctx.fillStyle = "#221a2b";
-    ctx.fillRect(0, floorY, w, h - floorY);
-    // Acoustic wall foam stripes
-    ctx.strokeStyle = "rgba(245,158,11,0.08)";
-    ctx.lineWidth = 4;
-    for (let x = 20; x < w; x += 38) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, floorY);
-      ctx.stroke();
-    }
-  } else {
-    ctx.strokeStyle = "rgba(255,255,255,0.035)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < w; x += 48) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-      ctx.stroke();
-    }
-  }
-    }
+    ctx.drawImage(bgCache, 0, 0, w, h);
   }
 
   // Physical Green Screen Board behind 2D puppets when greenScreenMode === "board"
@@ -470,6 +595,134 @@ function draw2DProp(
     ctx.stroke();
     ctx.fillStyle = "#2563eb";
     ctx.fillRect(-34, -148, 68, 124);
+  } else if (item.kind === "coconut") {
+    ctx.lineWidth = 3.5;
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "#ca8a04" : "#a16207";
+      ctx.fillRect(-10 + i * 0.6, -28 * (i + 1), 20 - i * 1.2, 28);
+      ctx.strokeRect(-10 + i * 0.6, -28 * (i + 1), 20 - i * 1.2, 28);
+    }
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(-10, -162, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fef3c7";
+    for (const [nx, ny] of [[-8, -168], [6, -168], [0, -162]]) {
+      ctx.beginPath();
+      ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    for (const ang of [-2.3, -1.6, -0.8, -0.1, 0.7]) {
+      ctx.save();
+      ctx.translate(0, -172);
+      ctx.rotate(ang);
+      ctx.fillStyle = "#166534";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(36, -18, 72, 6);
+      ctx.quadraticCurveTo(36, 16, 0, 0);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (item.kind === "carpet") {
+    ctx.fillStyle = "#b45309";
+    ctx.beginPath();
+    ctx.roundRect(-165, -42, 330, 86, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.roundRect(-150, -32, 300, 66, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 2.5;
+    for (let dx = -120; dx <= 120; dx += 40) {
+      ctx.beginPath();
+      ctx.moveTo(dx, -22);
+      ctx.lineTo(dx + 16, 0);
+      ctx.lineTo(dx, 22);
+      ctx.lineTo(dx - 16, 0);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  } else if (item.kind === "basket") {
+    // Round woven rice basket with green leaf trim & white rice mound
+    ctx.fillStyle = "#ca8a04";
+    ctx.beginPath();
+    ctx.moveTo(-48, -32);
+    ctx.lineTo(48, -32);
+    ctx.lineTo(34, 4);
+    ctx.lineTo(-34, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#16a34a";
+    ctx.beginPath();
+    ctx.ellipse(0, -34, 52, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fefce8";
+    ctx.beginPath();
+    ctx.moveTo(-42, -34);
+    ctx.quadraticCurveTo(0, -76, 42, -34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (item.kind === "cutlery") {
+    ctx.fillStyle = "#cbd5e1";
+    ctx.lineWidth = 3.5;
+    // Fork
+    ctx.save();
+    ctx.translate(-16, -24);
+    ctx.rotate(-0.18);
+    ctx.fillRect(-5, -48, 10, 90);
+    ctx.strokeRect(-5, -48, 10, 90);
+    ctx.fillRect(-16, -86, 32, 40);
+    ctx.strokeRect(-16, -86, 32, 40);
+    ctx.restore();
+    // Knife
+    ctx.save();
+    ctx.translate(16, -24);
+    ctx.rotate(0.18);
+    ctx.fillRect(-5, -36, 10, 78);
+    ctx.strokeRect(-5, -36, 10, 78);
+    ctx.beginPath();
+    ctx.moveTo(-6, -36);
+    ctx.lineTo(10, -36);
+    ctx.quadraticCurveTo(14, -90, -6, -98);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (item.kind === "hut") {
+    ctx.fillStyle = "#9a4a24";
+    ctx.fillRect(-56, -90, 112, 90);
+    ctx.strokeRect(-56, -90, 112, 90);
+    ctx.fillStyle = "#2d160c";
+    ctx.fillRect(-16, -58, 32, 58);
+    ctx.strokeRect(-16, -58, 32, 58);
+    ctx.fillStyle = "#a16207";
+    ctx.beginPath();
+    ctx.moveTo(-74, -84);
+    ctx.quadraticCurveTo(0, -152, 74, -84);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (item.kind === "pot") {
+    ctx.fillStyle = "#b45309";
+    ctx.beginPath();
+    ctx.ellipse(0, -30, 32, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#78350f";
+    ctx.beginPath();
+    ctx.roundRect(-16, -68, 32, 14, 5);
+    ctx.fill();
+    ctx.stroke();
   } else {
     ctx.fillStyle = "#64748b";
     ctx.beginPath();
@@ -731,6 +984,13 @@ export function Style2DPuppet({
 
     let rafId = 0;
     let prevTime = performance.now();
+    let currentDpr = 1;
+    let lastTimelineUiSync = 0;
+    const bgCacheCanvas = document.createElement("canvas");
+    const bgCacheKeyRef = { current: "" };
+    let dragSlotId: string | null = null;
+    let dragOffsetX = 0;
+    let dragOffsetZ = 0;
 
     const spring = {
       hairLagX: 0,
@@ -748,16 +1008,74 @@ export function Style2DPuppet({
     const resize = () => {
       const parent = canvas.parentElement;
       if (!parent) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(1, parent.clientWidth);
       const h = Math.max(1, parent.clientHeight);
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      currentDpr = Math.min(window.devicePixelRatio || 1, w > 1100 ? 1.25 : 1.5);
+      canvas.width = Math.round(w * currentDpr);
+      canvas.height = Math.round(h * currentDpr);
+      ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+      bgCacheKeyRef.current = "";
     };
     resize();
     const ro = new ResizeObserver(resize);
     if (canvas.parentElement) ro.observe(canvas.parentElement);
+
+    const onPointerDown = (e: PointerEvent) => {
+      const cast = propsRef.current.directorCast;
+      if (!cast || cast.length === 0) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const w = rect.width || 1;
+      const h = rect.height || 1;
+      const isFull = propsRef.current.bodyFraming === "full";
+      const cyBase = isFull ? h * 0.52 : h * 0.65;
+      let bestId: string | null = null;
+      let bestDist = Infinity;
+      for (const actor of cast) {
+        const rt = liveStageMove.positions.get(actor.slotId) ?? { x: actor.x, z: actor.z, facing: actor.facing, isWalking: false };
+        const ax = w * 0.5 + rt.x * (w * 0.24);
+        const ay = cyBase + rt.z * 18;
+        const d = Math.hypot(px - ax, py - ay);
+        if (d < 130 && d < bestDist) {
+          bestDist = d;
+          bestId = actor.slotId;
+        }
+      }
+      if (bestId) {
+        dragSlotId = bestId;
+        useStudioDirector.getState().setActiveActorSlot(bestId);
+        const rt = liveStageMove.positions.get(bestId)!;
+        dragOffsetX = px - (w * 0.5 + rt.x * (w * 0.24));
+        dragOffsetZ = py - (cyBase + rt.z * 18);
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = "grabbing";
+      }
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragSlotId) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = e.clientX - rect.left - dragOffsetX;
+      const py = e.clientY - rect.top - dragOffsetZ;
+      const w = rect.width || 1;
+      const h = rect.height || 1;
+      const isFull = propsRef.current.bodyFraming === "full";
+      const cyBase = isFull ? h * 0.52 : h * 0.65;
+      const rt = liveStageMove.positions.get(dragSlotId);
+      if (rt) {
+        rt.x = Math.max(-2.1, Math.min(2.1, (px - w * 0.5) / (w * 0.24)));
+        rt.z = Math.max(-0.9, Math.min(0.8, (py - cyBase) / 18));
+      }
+    };
+    const onPointerUp = () => {
+      dragSlotId = null;
+      canvas.style.cursor = "grab";
+    };
+    canvas.style.cursor = "grab";
+    canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
+    canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerUp);
 
     const drawPuppet = (
       cx: number,
@@ -771,11 +1089,14 @@ export function Style2DPuppet({
       showLegs: boolean,
       t: number,
     ) => {
-      const ink = artStyleRef.current === "folk2d" ? "#1a0e09" : "#13151f";
-      const isFolk = artStyleRef.current === "folk2d";
+      const archetype = palette.folkArchetype ?? "standard";
+      const isKtbChar = archetype !== "standard";
+      const isFolk = isKtbChar || artStyleRef.current === "folk2d";
+      const ink = isFolk ? "#160d09" : "#13151f";
+      const archScale = archetype === "rakshas" ? 1.24 : archetype === "king" ? 0.9 : 1;
       ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(pScale, pScale);
+      ctx.translate(cx, cy + (archetype === "king" ? 18 : archetype === "rakshas" ? -18 : 0) * pScale);
+      ctx.scale(pScale * archScale, pScale * archScale);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
@@ -991,48 +1312,224 @@ export function Style2DPuppet({
       const actorForm = palette.actorForm ?? "human";
       const isNonHuman = actorForm !== "human";
 
-      // Animated 2D Legs when in Full Body / Walking
+      // Animated 2D Legs when in Full Body / Walking (Bare Muscular Feet for KTB Rakshas/King, Shoes for Standard)
       if (showLegs && actorForm !== "planet") {
         const drawLeg = (lx: number, swing: number) => {
-          ctx.strokeStyle = ink;
-          ctx.lineWidth = isNonHuman ? 24 : 34;
-          ctx.beginPath();
-          ctx.moveTo(lx, isNonHuman ? 105 : 174);
-          ctx.lineTo(lx + swing, isNonHuman ? 195 : 266);
-          ctx.stroke();
+          if (isKtbChar && !isNonHuman) {
+            // Muscular bare legs & feet with KTB gold anklets + 5 toes
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = archetype === "rakshas" ? 36 : 34;
+            ctx.beginPath();
+            ctx.moveTo(lx, 170);
+            ctx.lineTo(lx + swing, 258);
+            ctx.stroke();
 
-          ctx.strokeStyle = isNonHuman ? palette.outfitAccent : palette.outfitAccent;
-          ctx.lineWidth = isNonHuman ? 14 : 22;
-          ctx.beginPath();
-          ctx.moveTo(lx, isNonHuman ? 105 : 174);
-          ctx.lineTo(lx + swing, isNonHuman ? 195 : 266);
-          ctx.stroke();
+            ctx.strokeStyle = palette.skin;
+            ctx.lineWidth = archetype === "rakshas" ? 26 : 24;
+            ctx.beginPath();
+            ctx.moveTo(lx, 170);
+            ctx.lineTo(lx + swing, 258);
+            ctx.stroke();
 
-          ctx.fillStyle = palette.hair;
-          ctx.strokeStyle = ink;
-          ctx.lineWidth = 5;
-          ctx.beginPath();
-          ctx.ellipse(lx + swing + 8, isNonHuman ? 202 : 274, isNonHuman ? 20 : 24, isNonHuman ? 11 : 13, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+            // Anklet band (gold/orange beaded)
+            ctx.fillStyle = palette.trimMetal;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.roundRect(lx + swing - 16, 244, 32, 11, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            // Bare foot with subtle toe lines
+            ctx.fillStyle = palette.skin;
+            ctx.beginPath();
+            ctx.ellipse(lx + swing + 8, 268, 25, 11, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.lineWidth = 2;
+            for (const tx of [14, 20, 25]) {
+              ctx.beginPath();
+              ctx.moveTo(lx + swing + tx, 264);
+              ctx.lineTo(lx + swing + tx, 273);
+              ctx.stroke();
+            }
+          } else {
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = isNonHuman ? 24 : 34;
+            ctx.beginPath();
+            ctx.moveTo(lx, isNonHuman ? 105 : 174);
+            ctx.lineTo(lx + swing, isNonHuman ? 195 : 266);
+            ctx.stroke();
+
+            ctx.strokeStyle = palette.outfitAccent;
+            ctx.lineWidth = isNonHuman ? 14 : 22;
+            ctx.beginPath();
+            ctx.moveTo(lx, isNonHuman ? 105 : 174);
+            ctx.lineTo(lx + swing, isNonHuman ? 195 : 266);
+            ctx.stroke();
+
+            ctx.fillStyle = palette.hair;
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.ellipse(lx + swing + 8, isNonHuman ? 202 : 274, isNonHuman ? 20 : 24, isNonHuman ? 11 : 13, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
         };
         drawLeg(-34, lLegSwing);
         drawLeg(34, rLegSwing);
       }
 
-      // Torso / Hoodie Body (Human) OR Cartoon Arms (Non-Human)
+      // Torso / Body (KTB Bare Chest + Dhoti / Rani Saree / Standard Hoodie)
       ctx.save();
       ctx.rotate(torsoRot);
 
-      if (!isNonHuman) {
-        if (isFolk) {
-          const tGrad = ctx.createLinearGradient(-72, 20, 72, 180);
-          tGrad.addColorStop(0, palette.outfitMain);
-          tGrad.addColorStop(1, palette.outfitAccent);
-          ctx.fillStyle = tGrad;
-        } else {
+      if (!isNonHuman && isKtbChar) {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 5;
+        if (archetype === "rakshas" || archetype === "king") {
+          const isKing = archetype === "king";
+          const torsoW = isKing ? 86 : 80;
+          // Bare chest skin silhouette (broad or potbellied)
+          ctx.fillStyle = palette.skin;
+          ctx.beginPath();
+          ctx.moveTo(-torsoW + 10, 128);
+          ctx.quadraticCurveTo(-torsoW - (isKing ? 18 : 6), 68, -60, 20);
+          ctx.quadraticCurveTo(0, 6, 60, 20);
+          ctx.quadraticCurveTo(torsoW + (isKing ? 18 : 6), 68, torsoW - 10, 128);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Soft pectoral / potbelly contour lines
+          ctx.strokeStyle = palette.skinShadow;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          if (isKing) {
+            ctx.arc(0, 96, 36, 0.25, Math.PI - 0.25);
+          } else {
+            ctx.arc(-24, 58, 22, 0.3, Math.PI * 0.85);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(24, 58, 22, Math.PI * 0.15, Math.PI * 0.7);
+          }
+          ctx.stroke();
+
+          // Diagonal sacred/decorative chest sash on Rakshas OR hanging double-strand gold necklace on King
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 3.5;
+          if (!isKing) {
+            ctx.fillStyle = palette.outfitAccent;
+            ctx.beginPath();
+            ctx.moveTo(-54, 24);
+            ctx.lineTo(-26, 20);
+            ctx.lineTo(66, 124);
+            ctx.lineTo(42, 130);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            // Bright yellow-gold crescent collar + hanging double-strand chain on King
+            ctx.fillStyle = palette.trimMetal;
+            ctx.beginPath();
+            ctx.ellipse(0, 28, 44, 18, 0, 0, Math.PI);
+            ctx.fill();
+            ctx.stroke();
+            ctx.strokeStyle = palette.trimMetal;
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.arc(0, 56, 34, 0.15, Math.PI - 0.15);
+            ctx.stroke();
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Neck collar necklace
+          ctx.fillStyle = palette.trimMetal;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.roundRect(-28, 12, 56, 14, 7);
+          ctx.fill();
+          ctx.stroke();
+
+          // Pleated/Striped Folk Dhoti Lower Garment + Ornate Waistband
           ctx.fillStyle = palette.outfitMain;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(-torsoW + 10, 122);
+          ctx.lineTo(torsoW - 10, 122);
+          ctx.lineTo(torsoW + 2, 190);
+          ctx.lineTo(-torsoW - 2, 190);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Fine vertical dhoti pleats & trim border
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 2;
+          for (let sx = -torsoW + 26; sx <= torsoW - 26; sx += 18) {
+            ctx.beginPath();
+            ctx.moveTo(sx, 126);
+            ctx.lineTo(sx + (sx > 0 ? 4 : -4), 186);
+            ctx.stroke();
+          }
+          ctx.fillStyle = palette.outfitAccent;
+          ctx.lineWidth = 3.5;
+          ctx.fillRect(-torsoW + 8, 118, (torsoW - 8) * 2, 15);
+          ctx.strokeRect(-torsoW + 8, 118, (torsoW - 8) * 2, 15);
+          // Gold hem on King's dark brown dhoti
+          if (isKing) {
+            ctx.fillStyle = palette.trimMetal;
+            ctx.fillRect(-torsoW - 1, 180, torsoW * 2 + 2, 10);
+            ctx.strokeRect(-torsoW - 1, 180, torsoW * 2 + 2, 10);
+          }
+        } else {
+          // Rani / Villager Traditional Folk Kurta or Saree Drape with Decorative Border
+          ctx.fillStyle = palette.outfitMain;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(-76, 186);
+          ctx.quadraticCurveTo(-88, 72, -60, 22);
+          ctx.quadraticCurveTo(0, 6, 60, 22);
+          ctx.quadraticCurveTo(88, 72, 76, 186);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Zari / Folk Sash Diagonal Drape (Saree Pallu for Rani / Gamcha Scarf for Villager)
+          ctx.fillStyle = palette.outfitAccent;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(-54, 22);
+          ctx.lineTo(-28, 22);
+          ctx.lineTo(64, 150);
+          ctx.lineTo(38, 154);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = palette.trimMetal;
+          ctx.beginPath();
+          ctx.ellipse(0, 24, 46, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
         }
+
+        // Neck
+        ctx.fillStyle = palette.skinShadow;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.roundRect(-22, -26, 44, 52, 14);
+        ctx.fill();
+        ctx.stroke();
+      } else if (!isNonHuman) {
+        ctx.fillStyle = palette.outfitMain;
         ctx.strokeStyle = ink;
         ctx.lineWidth = isFolk ? 5 : 6;
         ctx.beginPath();
@@ -1043,16 +1540,6 @@ export function Style2DPuppet({
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-
-        if (isFolk) {
-          ctx.save();
-          ctx.clip();
-          ctx.fillStyle = "rgba(0,0,0,0.12)";
-          for (let sx = -58; sx <= 58; sx += 24) {
-            ctx.fillRect(sx, 20, 7, 165);
-          }
-          ctx.restore();
-        }
 
         // Subtle torso rim highlight & collar depth without altering silhouette
         ctx.fillStyle = "rgba(255,255,255,0.12)";
@@ -1068,7 +1555,7 @@ export function Style2DPuppet({
         ctx.stroke();
 
         // Soft chin-to-neck cast shadow
-        ctx.fillStyle = isFolk ? "rgba(124, 45, 18, 0.34)" : "rgba(15, 23, 42, 0.18)";
+        ctx.fillStyle = "rgba(15, 23, 42, 0.18)";
         ctx.beginPath();
         ctx.ellipse(0, 16, 36, 12, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1106,27 +1593,43 @@ export function Style2DPuppet({
         ctx.stroke();
       }
 
-      // 2-Bone IK Arms
+      // 2-Bone IK Arms (Bare skin + gold armlets/wristbands for KTB Rakshas/King, Sleeves for Standard/Villager)
       const drawIKArm = (side: -1 | 1, handX: number, handY: number) => {
         const sx = side * 66;
         const sy = 44 - (isActive ? (side === -1 ? livePerf.shoulderLiftL : livePerf.shoulderLiftR) * 16 : 0);
         const ik = solve2BoneIK(sx, sy, handX, handY, 68, 64, side === -1 ? -1 : 1);
+        const bareArm = isKtbChar && (archetype === "rakshas" || archetype === "king");
 
         ctx.strokeStyle = ink;
-        ctx.lineWidth = 34;
+        ctx.lineWidth = bareArm ? 32 : 34;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ik.ex, ik.ey);
         ctx.lineTo(ik.hx, ik.hy);
         ctx.stroke();
 
-        ctx.strokeStyle = palette.outfitMain;
-        ctx.lineWidth = 22;
+        ctx.strokeStyle = bareArm ? palette.skin : palette.outfitMain;
+        ctx.lineWidth = bareArm ? 22 : 22;
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ik.ex, ik.ey);
         ctx.lineTo(ik.hx, ik.hy);
         ctx.stroke();
+
+        if (isKtbChar) {
+          // Gold armlet (baju-band) & wristband bangles
+          ctx.fillStyle = palette.trimMetal;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc((sx + ik.ex) * 0.5, (sy + ik.ey) * 0.5, 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(ik.hx * 0.85 + ik.ex * 0.15, ik.hy * 0.85 + ik.ey * 0.15, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
 
         if (isFolk) {
           // Expressive 5-Fingered Kalighat Hand (Thumb + 4 tapered fingers)
@@ -1194,35 +1697,104 @@ export function Style2DPuppet({
       const parallaxY = isActive ? livePerf.headPitch * 16 : 0;
 
       if (!isNonHuman) {
-        // Back hair
-        ctx.fillStyle = palette.hair;
-        ctx.strokeStyle = ink;
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.ellipse(-parallaxX * 0.25, -14, 98, 96, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // Ears
-        for (const side of [-1, 1]) {
-          ctx.fillStyle = palette.skinShadow;
+        if (isKtbChar) {
+          // Back Hair Silhouette tailored per KTB Character Archetype
+          ctx.fillStyle = palette.hair;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 5.5;
+          if (archetype === "rakshas") {
+            // Spiky radiating flame hair crown!
+            ctx.beginPath();
+            const spikes = 13;
+            for (let i = 0; i <= spikes; i++) {
+              const ang = -Math.PI * 1.05 + (i / spikes) * Math.PI * 1.1;
+              const r = i % 2 === 0 ? 132 : 98;
+              const sx = Math.cos(ang) * r + hairLag * 0.35;
+              const sy = Math.sin(ang) * r - 12;
+              if (i === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (archetype === "king" || archetype === "rani") {
+            // Swept hair with low traditional choti/bun at nape
+            ctx.beginPath();
+            ctx.ellipse(-parallaxX * 0.25, -14, 96, 94, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(-86, 22, 26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            if (archetype === "rani") {
+              // White jasmine flower gajra dots around bun
+              ctx.fillStyle = "#fefce8";
+              for (let gi = -2; gi <= 2; gi++) {
+                ctx.beginPath();
+                ctx.arc(-72 + gi * 4, 22 + gi * 9, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              }
+            }
+          } else {
+            ctx.beginPath();
+            ctx.ellipse(-parallaxX * 0.25, -14, 98, 96, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else {
+          // Standard Back hair
+          ctx.fillStyle = palette.hair;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 6;
           ctx.beginPath();
-          ctx.ellipse(side * 88 - parallaxX * 0.22, 8, 17, 24, side * 0.12, 0, Math.PI * 2);
+          ctx.ellipse(-parallaxX * 0.25, -14, 98, 96, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
 
-        // Face silhouette (warm painter tonal gradient when in Folk 2D mode)
-        const puffW = cheekPuff * 16;
-        if (isFolk) {
-          const fGrad = ctx.createRadialGradient(-16 + parallaxX, -24 + parallaxY, 18, 0, 12, 105);
-          fGrad.addColorStop(0, palette.skin);
-          fGrad.addColorStop(0.75, palette.skin);
-          fGrad.addColorStop(1, palette.skinShadow);
-          ctx.fillStyle = fGrad;
-        } else {
-          ctx.fillStyle = palette.skin;
+        // Ears + KTB Folk Jewelry (Flower Cluster Earring on Rakshas / Gold Hoop on King / Jhumka on Rani)
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = palette.skinShadow;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.ellipse(side * 88 - parallaxX * 0.22, 8, 17, 24, side * 0.12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (archetype === "rakshas") {
+            // Cream 5-petal flower earring
+            const exE = side * 90 - parallaxX * 0.22;
+            const eyE = 30;
+            ctx.fillStyle = "#fef3c7";
+            ctx.lineWidth = 2.5;
+            for (let pi = 0; pi < 5; pi++) {
+              const pa = (pi / 5) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.arc(exE + Math.cos(pa) * 9, eyE + Math.sin(pa) * 9, 6.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.fillStyle = "#ea580c";
+            ctx.beginPath();
+            ctx.arc(exE, eyE, 5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (archetype === "king" || archetype === "rani") {
+            ctx.strokeStyle = palette.trimMetal;
+            ctx.lineWidth = 5.5;
+            ctx.beginPath();
+            ctx.arc(side * 90 - parallaxX * 0.22, 32, 11, 0, Math.PI * 2);
+            ctx.stroke();
+          }
         }
+
+        // Face silhouette (Zero per-frame radial gradients for blazing 60fps!)
+        const puffW = cheekPuff * 16;
+        ctx.fillStyle = palette.skin;
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 5.5;
         ctx.beginPath();
         ctx.moveTo(-84, -18);
         ctx.bezierCurveTo(-88, -86, -48, -104, 0, -104);
@@ -1232,6 +1804,15 @@ export function Style2DPuppet({
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        if (archetype === "king") {
+          // Comic double-chin / chubby cheek fold
+          ctx.strokeStyle = palette.skinShadow;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 68, 34, 0.2, Math.PI - 0.2);
+          ctx.stroke();
+        }
       } else {
         // Hand-Inked 2D Non-Human Silhouettes!
         ctx.strokeStyle = ink;
@@ -1520,10 +2101,7 @@ export function Style2DPuppet({
         const py = ey0 - lookY * 7;
 
         const irisR = Math.max(6, 11.5 - wide * 2);
-        const irisGrad = ctx.createRadialGradient(px - 2, py - 2, 2, px, py, irisR);
-        irisGrad.addColorStop(0, palette.iris);
-        irisGrad.addColorStop(1, "#0f172a");
-        ctx.fillStyle = irisGrad;
+        ctx.fillStyle = palette.iris;
         ctx.beginPath();
         ctx.arc(px, py, irisR, 0, Math.PI * 2);
         ctx.fill();
@@ -1569,7 +2147,7 @@ export function Style2DPuppet({
       drawEye(-1, blinkL, wideL, squintL);
       drawEye(1, blinkR, wideR, squintR);
 
-      // Indian Traditional Bindi / Handlebar Moustache accents in Folk 2D mode
+      // Traditional Mustache / Bindi (before mouth & glasses)
       if (isFolk && !isNonHuman) {
         if (palette.modelHint === "female") {
           ctx.fillStyle = "#dc2626";
@@ -1586,9 +2164,9 @@ export function Style2DPuppet({
           ctx.lineWidth = 2.5;
           for (const s of [-1, 1]) {
             ctx.beginPath();
-            ctx.moveTo(parallaxX, 26 + parallaxY);
-            ctx.quadraticCurveTo(s * 22 + parallaxX, 18 + parallaxY, s * 36 + parallaxX, 29 + parallaxY);
-            ctx.quadraticCurveTo(s * 22 + parallaxX, 34 + parallaxY, parallaxX, 31 + parallaxY);
+            ctx.moveTo(parallaxX, 24 + parallaxY);
+            ctx.quadraticCurveTo(s * 24 + parallaxX, 14 + parallaxY, s * (archetype === "rakshas" ? 44 : 38) + parallaxX, archetype === "king" ? 32 + parallaxY : 26 + parallaxY);
+            ctx.quadraticCurveTo(s * 24 + parallaxX, 34 + parallaxY, parallaxX, 30 + parallaxY);
             ctx.fill();
             ctx.stroke();
           }
@@ -1686,21 +2264,79 @@ export function Style2DPuppet({
         ctx.restore();
       }
 
-      // Front Hair Swoop (Human only)
+      // Rakshas Curved Ivory Fangs / Tusks protruding upward around mouth
+      if (archetype === "rakshas" && !isNonHuman) {
+        ctx.fillStyle = "#fef9ec";
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 3.2;
+        for (const s of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(mx + s * (mouthW * 0.68), my + 6);
+          ctx.quadraticCurveTo(mx + s * (mouthW * 0.94), my - 10, mx + s * (mouthW * 0.72), my - 22);
+          ctx.quadraticCurveTo(mx + s * (mouthW * 0.56), my - 4, mx + s * (mouthW * 0.54), my + 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // Front Hair Swoop / KTB Hairline & S-Curl Sideburns (Human only)
       if (!isNonHuman) {
         ctx.fillStyle = palette.hair;
         ctx.strokeStyle = ink;
         ctx.lineWidth = 5.5;
-        ctx.beginPath();
-        ctx.moveTo(-88, -26);
-        ctx.bezierCurveTo(-96, -104, -36, -124, 12 + hairLag * 0.45, -118);
-        ctx.bezierCurveTo(64 + hairLag * 0.6, -114, 96, -78, 86, -24);
-        ctx.quadraticCurveTo(54 + parallaxX * 0.4, -74, 18 + parallaxX * 0.4 + hairLag * 0.3, -58);
-        ctx.quadraticCurveTo(-18 + parallaxX * 0.4, -84, -48 + parallaxX * 0.4, -56);
-        ctx.quadraticCurveTo(-72, -68, -88, -26);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (isKtbChar) {
+          if (archetype === "rakshas") {
+            // Spiky flame forehead hairline + curly sideburn tendrils
+            ctx.beginPath();
+            ctx.moveTo(-84, -36);
+            ctx.lineTo(-70, -78);
+            ctx.lineTo(-44, -64);
+            ctx.lineTo(-22, -92);
+            ctx.lineTo(0, -68);
+            ctx.lineTo(24, -92);
+            ctx.lineTo(48, -64);
+            ctx.lineTo(74, -78);
+            ctx.lineTo(84, -36);
+            ctx.quadraticCurveTo(44, -66, 0, -58);
+            ctx.quadraticCurveTo(-44, -66, -84, -36);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            for (const s of [-1, 1]) {
+              ctx.beginPath();
+              ctx.arc(s * 76, 6, 10, 0, Math.PI * 1.4);
+              ctx.stroke();
+            }
+          } else {
+            // Clean swept KTB parting + signature curled S-shaped sideburns (King / Rani / Villager)
+            ctx.beginPath();
+            ctx.moveTo(-84, -32);
+            ctx.bezierCurveTo(-86, -98, -32, -108, 0, -106);
+            ctx.bezierCurveTo(32, -108, 86, -98, 84, -32);
+            ctx.quadraticCurveTo(38, -68, 0, -62);
+            ctx.quadraticCurveTo(-38, -68, -84, -32);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            for (const s of [-1, 1]) {
+              ctx.beginPath();
+              ctx.arc(s * 74, 2, 11, s < 0 ? 0.2 : Math.PI * 0.8, s < 0 ? Math.PI * 1.5 : Math.PI * 2.1);
+              ctx.stroke();
+            }
+          }
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(-88, -26);
+          ctx.bezierCurveTo(-96, -104, -36, -124, 12 + hairLag * 0.45, -118);
+          ctx.bezierCurveTo(64 + hairLag * 0.6, -114, 96, -78, 86, -24);
+          ctx.quadraticCurveTo(54 + parallaxX * 0.4, -74, 18 + parallaxX * 0.4 + hairLag * 0.3, -58);
+          ctx.quadraticCurveTo(-18 + parallaxX * 0.4, -84, -48 + parallaxX * 0.4, -56);
+          ctx.quadraticCurveTo(-72, -68, -88, -26);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
 
         // Mythic Warrior Crown Band
         if (palette.warriorArmor) {
@@ -1744,9 +2380,9 @@ export function Style2DPuppet({
       prevTime = now;
 
       const parent = canvas.parentElement;
-      const w = parent ? parent.clientWidth : 640;
-      const h = parent ? parent.clientHeight : 480;
-      const baseScale = Math.min(w / 560, h / 600);
+      const w = Math.max(120, parent ? parent.clientWidth : 640);
+      const h = Math.max(120, parent ? parent.clientHeight : 480);
+      const baseScale = Math.max(0.2, Math.min(w / 560, h / 600));
 
       const ex = useMocapLab.getState().exaggeration;
       const {
@@ -1792,10 +2428,12 @@ export function Style2DPuppet({
         greenModeRef.current,
         screenImgRef.current,
         screenVideoRef.current,
-        livePerf.time,
+        bgCacheCanvas,
+        bgCacheKeyRef,
+        currentDpr,
       );
 
-      // Advance timeline if Live 2D is active & playing
+      // Advance timeline if Live 2D is active & playing (throttled ~10Hz UI sync so React stays lag-free)
       const stDir = useStudioDirector.getState();
       const tlActive = stDir.timelinePlaying || stDir.timelineFollowsPlayhead;
       if (liveDirectorTimeline.playing) {
@@ -1810,7 +2448,8 @@ export function Style2DPuppet({
             stDir.setTimelinePlaying(false);
           }
         }
-        if (Math.floor((liveDirectorTimeline.time - dt) * 15) !== Math.floor(liveDirectorTimeline.time * 15)) {
+        if (now - lastTimelineUiSync >= 100) {
+          lastTimelineUiSync = now;
           useStudioDirector.setState({ timelineTime: liveDirectorTimeline.time });
         }
       }
@@ -1879,6 +2518,10 @@ export function Style2DPuppet({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      canvas.removeEventListener("pointermove", onPointerMove);
+      canvas.removeEventListener("pointerup", onPointerUp);
+      canvas.removeEventListener("pointercancel", onPointerUp);
       onCanvasReady?.(null);
     };
   }, [onCanvasReady]);

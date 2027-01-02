@@ -327,7 +327,7 @@ export function Mocap3DStage({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = variant === "toon25d" ? 1.08 : 1.12;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.width = "100%";
@@ -448,13 +448,15 @@ export function Mocap3DStage({
 
     const scene = new THREE.Scene();
     const bgTex =
-      stageSet === "park"
-        ? makeBackdropTexture("#1a3852", "#2e6b7e", "#1d3d2f", false)
-        : variant === "comedy3d"
-          ? makeBackdropTexture("#171923", "#232538", "#12131c", false)
-          : variant === "toon25d"
-            ? makeBackdropTexture("#1d1024", "#3d1a24", "#170c14", true)
-            : makeBackdropTexture("#11131a", "#1b202e", "#0c0e14", false);
+      stageSet === "park" || stageSet === "coconut"
+        ? makeBackdropTexture("#0284c7", "#38bdf8", "#1d3d2f", false)
+        : stageSet === "palace"
+          ? makeBackdropTexture("#92400e", "#d97706", "#451a03", false)
+          : variant === "comedy3d"
+            ? makeBackdropTexture("#171923", "#232538", "#12131c", false)
+            : variant === "toon25d"
+              ? makeBackdropTexture("#1d1024", "#3d1a24", "#170c14", true)
+              : makeBackdropTexture("#11131a", "#1b202e", "#0c0e14", false);
     scene.background = bgTex;
     sceneRef.current = scene;
     defaultBgRef.current = bgTex;
@@ -912,6 +914,54 @@ export function Mocap3DStage({
         hut.add(roof);
         scene.add(hut);
       }
+    } else if (stageSet === "palace") {
+      const wallMat = new THREE.MeshStandardMaterial({ color: "#d6b065", roughness: 0.88 });
+      const dadoMat = new THREE.MeshStandardMaterial({ color: "#9a4a24", roughness: 0.85 });
+      const matGold = new THREE.MeshStandardMaterial({ color: "#facc15", roughness: 0.72 });
+      const wallGeo = new THREE.BoxGeometry(7.6, 4.0, 0.25);
+      const dadoGeo = new THREE.BoxGeometry(7.6, 1.1, 0.3);
+      const rugGeo = new THREE.BoxGeometry(3.2, 0.04, 1.8);
+      stageDisposables.push(wallMat, dadoMat, matGold, wallGeo, dadoGeo, rugGeo);
+      const wall = new THREE.Mesh(wallGeo, wallMat);
+      wall.position.set(0, 2.0, -1.9);
+      scene.add(wall);
+      const dado = new THREE.Mesh(dadoGeo, dadoMat);
+      dado.position.set(0, 0.55, -1.86);
+      scene.add(dado);
+      const rug = new THREE.Mesh(rugGeo, matGold);
+      rug.position.set(0, 0.02, 0.0);
+      scene.add(rug);
+    } else if (stageSet === "coconut") {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: "#b47a38", roughness: 0.85 });
+      const palmMat = new THREE.MeshStandardMaterial({ color: "#15803d", roughness: 0.76 });
+      const grassMat = new THREE.MeshStandardMaterial({ color: "#3f7d20", roughness: 0.92 });
+      const groundGeo = new THREE.PlaneGeometry(14, 10);
+      const trunkGeo = new THREE.CylinderGeometry(0.08, 0.14, 3.4, 8);
+      const frondGeo = new THREE.BoxGeometry(1.05, 0.04, 0.26);
+      stageDisposables.push(trunkMat, palmMat, grassMat, groundGeo, trunkGeo, frondGeo);
+      const gr = new THREE.Mesh(groundGeo, grassMat);
+      gr.rotation.x = -Math.PI / 2;
+      gr.position.y = 0.004;
+      scene.add(gr);
+      for (const [px, pz] of [[-2.0, -1.7], [2.1, -1.8]] as Array<[number, number]>) {
+        const palm = new THREE.Group();
+        palm.position.set(px, 0, pz);
+        const tr = new THREE.Mesh(trunkGeo, trunkMat);
+        tr.position.y = 1.7;
+        palm.add(tr);
+        const crown = new THREE.Group();
+        crown.position.set(0, 3.35, 0);
+        for (let k = 0; k < 6; k++) {
+          const ang = (k * Math.PI * 2) / 6;
+          const fr = new THREE.Mesh(frondGeo, palmMat);
+          fr.rotation.y = ang;
+          fr.rotation.z = -0.32;
+          fr.position.set(Math.cos(ang) * 0.45, -0.05, -Math.sin(ang) * 0.45);
+          crown.add(fr);
+        }
+        palm.add(crown);
+        scene.add(palm);
+      }
     }
 
     // Floating warm embers (InstancedMesh) for Option 2 or Mythic Temple set
@@ -954,6 +1004,7 @@ export function Mocap3DStage({
     let disposed = false;
     let prevNow = performance.now();
     let stepAccum = 0;
+    let lastTimelineUiSync = 0;
 
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -982,7 +1033,6 @@ export function Mocap3DStage({
       const stepped = propsRef.current.steppedFps;
 
       // Advance live Director Action Timeline if playing
-      let timelineUiSyncAccum = 0;
       const stDir = useStudioDirector.getState();
       const tlActive = stDir.timelinePlaying || stDir.timelineFollowsPlayhead;
       if (liveDirectorTimeline.playing) {
@@ -997,8 +1047,8 @@ export function Mocap3DStage({
             stDir.setTimelinePlaying(false);
           }
         }
-        timelineUiSyncAccum += rawDt;
-        if (timelineUiSyncAccum >= 0 || Math.floor((liveDirectorTimeline.time - rawDt) * 15) !== Math.floor(liveDirectorTimeline.time * 15)) {
+        if (now - lastTimelineUiSync >= 100) {
+          lastTimelineUiSync = now;
           useStudioDirector.setState({ timelineTime: liveDirectorTimeline.time });
         }
       }

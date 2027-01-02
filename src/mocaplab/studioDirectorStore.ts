@@ -320,6 +320,74 @@ export const STARTER_CHARACTERS: CustomCharacter[] = [
       actorForm: "frog",
     },
   },
+  {
+    id: "char-ktb-rakshas",
+    name: "Rakshas",
+    role: "Folk Giant (KTB Style)",
+    palette: {
+      skin: "#5b5e94",
+      skinShadow: "#424473",
+      hair: "#121118",
+      iris: "#6b210f",
+      lip: "#e8dfc5",
+      outfitMain: "#eab308",
+      outfitAccent: "#ea580c",
+      trimMetal: "#facc15",
+      mustache: true,
+      folkArchetype: "rakshas",
+    },
+  },
+  {
+    id: "char-ktb-king",
+    name: "Raja Sethji",
+    role: "Folk King (KTB Style)",
+    palette: {
+      skin: "#f2a866",
+      skinShadow: "#d98744",
+      hair: "#3d2417",
+      iris: "#451a03",
+      lip: "#b45339",
+      outfitMain: "#5c3a2a",
+      outfitAccent: "#facc15",
+      trimMetal: "#fbbf24",
+      mustache: true,
+      folkArchetype: "king",
+    },
+  },
+  {
+    id: "char-ktb-rani",
+    name: "Rani Tara",
+    role: "Folk Queen (KTB Style)",
+    palette: {
+      skin: "#eab996",
+      skinShadow: "#d49c78",
+      hair: "#18131a",
+      iris: "#3f1d0b",
+      lip: "#be3448",
+      outfitMain: "#b91c1c",
+      outfitAccent: "#facc15",
+      trimMetal: "#fbbf24",
+      modelHint: "female",
+      folkArchetype: "rani",
+    },
+  },
+  {
+    id: "char-ktb-gopal",
+    name: "Gopal",
+    role: "Folk Villager (KTB Style)",
+    palette: {
+      skin: "#d49363",
+      skinShadow: "#b57245",
+      hair: "#16141a",
+      iris: "#29160a",
+      lip: "#9c4d3e",
+      outfitMain: "#f5ebd6",
+      outfitAccent: "#15803d",
+      trimMetal: "#f59e0b",
+      mustache: true,
+      folkArchetype: "villager",
+    },
+  },
 ];
 
 const STARTER_SLOTS: StageActorSlot[] = [
@@ -328,6 +396,27 @@ const STARTER_SLOTS: StageActorSlot[] = [
 ];
 
 const STARTER_PRESETS: SavedScenePreset[] = [
+  {
+    id: "preset-ktb-dinner",
+    name: "Palace Rice Feast (KTB)",
+    stageSet: "palace",
+    stageProps: [
+      { id: "sp-ktb-1", kind: "carpet", slot: "center" },
+      { id: "sp-ktb-2", kind: "basket", slot: "center" },
+      { id: "sp-ktb-3", kind: "cutlery", slot: "left" },
+    ],
+    stageAnimals: [],
+  },
+  {
+    id: "preset-ktb-palms",
+    name: "Coconut Village (KTB)",
+    stageSet: "coconut",
+    stageProps: [
+      { id: "sp-ktb-4", kind: "coconut", slot: "left" },
+      { id: "sp-ktb-5", kind: "hut", slot: "right" },
+    ],
+    stageAnimals: [{ id: "sa-ktb-1", kind: "bird", slot: "right" }],
+  },
   {
     id: "preset-podcast",
     name: "YouTube Podcast Desk",
@@ -597,7 +686,7 @@ export const useStudioDirector = create<StudioDirectorState>()((set, get) => ({
   selectedCamClipId: null,
 
   directorLook: "pbr",
-  artStyle2D: "folk2d",
+  artStyle2D: "classic2d",
   steppedFps: true,
   directorCam: "wide",
   bodyFraming: "half",

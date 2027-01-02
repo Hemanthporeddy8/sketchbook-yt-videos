@@ -47,7 +47,7 @@ import { VideoEditorWorkspace } from "./VideoEditorWorkspace";
 import { DirectorTimelineDock } from "./DirectorTimelineDock";
 import { Mocap3DStage, type Director3DActorSpec, type DirectorCameraId } from "./Mocap3DStage";
 import { Style2DPuppet, type Director2DActorSpec } from "./Style2DPuppet";
-import type { ActorForm } from "./sculptedRig";
+import type { ActorForm, FolkArchetype2D } from "./sculptedRig";
 import type { ActionPreset, CastKind, PropKind, StageSetId } from "./stageExtras";
 import {
   liveStageMove,
@@ -125,15 +125,23 @@ const PUPPET_FX_LIST: { id: PuppetFxKind; label: string }[] = [
 ];
 
 const STAGE_SET_LIST: { id: StageSetId; label: string; desc: string }[] = [
-  { id: "studio", label: "Clean Studio", desc: "Soft cyclorama & rim light" },
-  { id: "podcast", label: "Podcast Desk", desc: "Desk, boom mic & mug" },
+  { id: "palace", label: "Palace Chamber (KTB)", desc: "Ochre lotus dado wall & palace alcove" },
+  { id: "coconut", label: "Coconut Palms (KTB)", desc: "Blue sky, clouds & segmented palms" },
+  { id: "farm", label: "Village Paddy", desc: "Rice field, canal, palms & mud hut" },
   { id: "temple", label: "Mythic Temple", desc: "Stone pillars, braziers & embers" },
-  { id: "street", label: "Street Alley", desc: "Urban wall, lamp & crate" },
   { id: "park", label: "Park & Trees", desc: "Daylight sky, grass & trees" },
-  { id: "farm", label: "Village Paddy", desc: "Rice field, canal, palms & house" },
+  { id: "street", label: "Street Alley", desc: "Urban wall, lamp & crate" },
+  { id: "podcast", label: "Podcast Desk", desc: "Desk, boom mic & mug" },
+  { id: "studio", label: "Clean Studio", desc: "Soft cyclorama & rim light" },
 ];
 
 const PROP_ITEMS: { kind: PropKind; label: string }[] = [
+  { kind: "carpet", label: "Golden Mat" },
+  { kind: "basket", label: "Rice Basket" },
+  { kind: "cutlery", label: "Fork & Knife" },
+  { kind: "coconut", label: "Coconut Palm" },
+  { kind: "hut", label: "Mud Hut" },
+  { kind: "pot", label: "Clay Pot" },
   { kind: "tree", label: "Tree" },
   { kind: "sofa", label: "Sofa" },
   { kind: "desk", label: "Desk & Laptop" },
@@ -142,6 +150,14 @@ const PROP_ITEMS: { kind: PropKind; label: string }[] = [
   { kind: "brazier", label: "Fire Brazier" },
   { kind: "phone", label: "Giant Phone" },
   { kind: "rock", label: "Boulder" },
+];
+
+const FOLK_ARCHETYPES: Array<{ id: FolkArchetype2D; label: string }> = [
+  { id: "standard", label: "Standard 2D" },
+  { id: "rakshas", label: "Rakshas (KTB)" },
+  { id: "king", label: "Raja King (KTB)" },
+  { id: "rani", label: "Rani Queen (KTB)" },
+  { id: "villager", label: "Villager (KTB)" },
 ];
 
 const ANIMAL_ITEMS: { kind: CastKind; label: string }[] = [
@@ -255,6 +271,18 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
   const setActiveActorSlot = useStudioDirector((s) => s.setActiveActorSlot);
   const setActiveActorAction = useStudioDirector((s) => s.setActiveActorAction);
   const resetActorPositions = useStudioDirector((s) => s.resetActorPositions);
+  const castLibrary = useStudioDirector((s) => s.castLibrary);
+  const savedPresets = useStudioDirector((s) => s.savedPresets);
+  const addActorToStage = useStudioDirector((s) => s.addActorToStage);
+  const setStageSet = useStudioDirector((s) => s.setStageSet);
+  const addProp = useStudioDirector((s) => s.addProp);
+  const updatePropSlot = useStudioDirector((s) => s.updatePropSlot);
+  const removeProp = useStudioDirector((s) => s.removeProp);
+  const clearProps = useStudioDirector((s) => s.clearProps);
+  const addAnimal = useStudioDirector((s) => s.addAnimal);
+  const removeAnimal = useStudioDirector((s) => s.removeAnimal);
+  const clearAnimals = useStudioDirector((s) => s.clearAnimals);
+  const applyScenePreset = useStudioDirector((s) => s.applyScenePreset);
   const setGreenScreenMode = useStudioDirector((s) => s.setGreenScreenMode);
   const setScreenMedia = useStudioDirector((s) => s.setScreenMedia);
   const setCustomBg = useStudioDirector((s) => s.setCustomBg);
@@ -272,6 +300,8 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
 
   const [dockOpen, setDockOpen] = useState(true);
   const [timelineOpen, setTimelineOpen] = useState(true);
+  const [sceneDrawerOpen, setSceneDrawerOpen] = useState(false);
+  const [castQuickOpen, setCastQuickOpen] = useState(false);
   const [showCameraPip, setShowCameraPip] = useState(true);
   const [largePip, setLargePip] = useState(false);
   const [showTrackingMesh, setShowTrackingMesh] = useState(true);
@@ -817,7 +847,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
       ) : (
       /* Main Unobstructed Stage + Non-overlapping Bottom Director Bar */
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#06080c]">
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2">
+        <div className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden p-2">
         <div
           className={cn(
             "relative overflow-hidden rounded-xl border border-white/10 bg-[#0d1018] shadow-2xl transition-all duration-200",
@@ -966,7 +996,7 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
         </div>
 
         {/* Collapsible Character Action Timeline & Director Control Dock */}
-        <div className="flex shrink-0 flex-col items-center gap-1.5 border-t border-white/10 bg-[#0b0e16] px-3 py-1.5">
+        <div className="flex max-h-[46vh] shrink-0 flex-col items-center gap-1.5 overflow-y-auto border-t border-white/10 bg-[#0b0e16] px-3 py-1.5">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -983,6 +1013,32 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
             </button>
             <button
               type="button"
+              onClick={() => setSceneDrawerOpen((o) => !o)}
+              className={cn(
+                "flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-semibold cursor-pointer",
+                sceneDrawerOpen
+                  ? "bg-amber-500 text-slate-950"
+                  : "border border-amber-400/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25",
+              )}
+            >
+              <Layers className="h-3 w-3" />
+              Backgrounds & Props {(stageProps.length + stageAnimals.length) > 0 ? `(${stageProps.length + stageAnimals.length})` : ""}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCastQuickOpen((o) => !o)}
+              className={cn(
+                "flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-semibold cursor-pointer",
+                castQuickOpen
+                  ? "bg-emerald-500 text-slate-950"
+                  : "border border-emerald-400/35 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25",
+              )}
+            >
+              <UserPlus className="h-3 w-3" />
+              + Add Folk & Cast ({directorCast.length}/4)
+            </button>
+            <button
+              type="button"
               onClick={() => setDockOpen((o) => !o)}
               className="flex items-center gap-1 rounded-md px-3 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-white/5 hover:text-white cursor-pointer"
               title="Hide/Show Controls (H)"
@@ -991,6 +1047,142 @@ export function DirectorStageWorkspace({ stageKind }: { stageKind: "3d" | "2d" }
               {dockOpen ? "Hide Director Controls" : "Show Director Controls"}
             </button>
           </div>
+
+          {castQuickOpen && (
+            <div className="flex w-full max-w-[min(1260px,98vw)] flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-[#0f141e] px-3 py-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold uppercase tracking-wider text-emerald-300">Quick Add Character:</span>
+                {castLibrary.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={directorCast.length >= 4}
+                    onClick={() => addActorToStage(c.id)}
+                    className={cn(
+                      "flex items-center gap-1 rounded-md border px-2 py-1 font-semibold transition cursor-pointer disabled:opacity-40",
+                      c.palette.folkArchetype && c.palette.folkArchetype !== "standard"
+                        ? "border-amber-400/50 bg-amber-500/15 text-amber-200 hover:bg-amber-500/30"
+                        : "border-white/15 bg-white/[0.04] text-slate-200 hover:bg-white/10",
+                    )}
+                    title={c.role}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.palette.skin }} />
+                    + {c.name}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubView("characters")}
+                className="shrink-0 rounded-md bg-white/10 px-2.5 py-1 font-semibold text-white hover:bg-white/20 cursor-pointer"
+              >
+                Open Full Cast Studio →
+              </button>
+            </div>
+          )}
+
+          {sceneDrawerOpen && (
+            <div className="flex w-full max-w-[min(1260px,98vw)] flex-col gap-2 rounded-lg border border-amber-400/30 bg-[#0f141e] px-3 py-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold uppercase tracking-wider text-amber-300">Backgrounds:</span>
+                {STAGE_SET_LIST.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setStageSet(s.id)}
+                    className={cn(
+                      "rounded-md border px-2 py-1 font-semibold transition cursor-pointer",
+                      stageSet === s.id
+                        ? "border-amber-400 bg-amber-500 text-slate-950"
+                        : "border-white/10 bg-white/[0.04] text-slate-200 hover:bg-white/10",
+                    )}
+                    title={s.desc}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+                <span className="ml-2 font-bold uppercase tracking-wider text-sky-300">1-Click Scenes:</span>
+                {savedPresets.slice(0, 3).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyScenePreset(p.id)}
+                    className="rounded-md border border-sky-400/35 bg-sky-500/15 px-2 py-1 font-semibold text-sky-200 hover:bg-sky-500/30 cursor-pointer"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold uppercase tracking-wider text-emerald-300">+ Props:</span>
+                {PROP_ITEMS.map((p) => (
+                  <button
+                    key={p.kind}
+                    type="button"
+                    onClick={() => addProp(p.kind)}
+                    className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-medium text-slate-200 hover:border-amber-400/50 hover:bg-white/10 cursor-pointer"
+                  >
+                    + {p.label}
+                  </button>
+                ))}
+                <span className="ml-2 font-bold uppercase tracking-wider text-purple-300">+ Animals:</span>
+                {ANIMAL_ITEMS.map((a) => (
+                  <button
+                    key={a.kind}
+                    type="button"
+                    onClick={() => addAnimal(a.kind)}
+                    className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-medium text-slate-200 hover:border-purple-400/50 hover:bg-white/10 cursor-pointer"
+                  >
+                    + {a.label}
+                  </button>
+                ))}
+              </div>
+              {(stageProps.length > 0 || stageAnimals.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-1.5">
+                  <span className="text-[10px] font-semibold uppercase text-slate-400">On Stage:</span>
+                  {stageProps.map((item) => (
+                    <div key={item.id} className="flex items-center gap-1 rounded border border-white/10 bg-black/40 px-1.5 py-0.5">
+                      <span className="capitalize font-medium text-slate-200">{item.kind}</span>
+                      {(["left", "center", "right"] as const).map((sl) => (
+                        <button
+                          key={sl}
+                          type="button"
+                          onClick={() => updatePropSlot(item.id, sl)}
+                          className={cn(
+                            "rounded px-1 text-[9px] uppercase cursor-pointer",
+                            item.slot === sl ? "bg-amber-500 font-bold text-slate-950" : "text-slate-400 hover:text-white",
+                          )}
+                        >
+                          {sl[0]}
+                        </button>
+                      ))}
+                      <button type="button" onClick={() => removeProp(item.id)} className="text-slate-400 hover:text-red-400 cursor-pointer">
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {stageAnimals.map((item) => (
+                    <div key={item.id} className="flex items-center gap-1 rounded border border-white/10 bg-black/40 px-1.5 py-0.5">
+                      <span className="capitalize font-medium text-emerald-200">{item.kind}</span>
+                      <button type="button" onClick={() => removeAnimal(item.id)} className="text-slate-400 hover:text-red-400 cursor-pointer">
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearProps();
+                      clearAnimals();
+                    }}
+                    className="ml-auto text-[10px] text-rose-300 hover:text-rose-200 cursor-pointer"
+                  >
+                    Clear All Props
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {timelineOpen && (
             <DirectorTimelineDock
@@ -1556,6 +1748,29 @@ export function CharacterWorkshop({ onBackToStage }: { onBackToStage?: () => voi
 
           {/* Character Form: Human OR Non-Human Talking Objects, Clay Mascots & Animals! */}
           <div className="rounded-lg border border-amber-400/25 bg-amber-500/[0.06] p-2.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-amber-200">2D Character Style (Archetype)</span>
+            </div>
+            <div className="mb-2.5 grid grid-cols-2 gap-1">
+              {FOLK_ARCHETYPES.map((arch) => {
+                const active = (selectedChar.palette.folkArchetype ?? "standard") === arch.id;
+                return (
+                  <button
+                    key={arch.id}
+                    type="button"
+                    onClick={() => patchPalette({ folkArchetype: arch.id })}
+                    className={cn(
+                      "rounded-md border px-2 py-1 text-[10px] font-semibold transition",
+                      active
+                        ? "border-amber-400 bg-amber-500 text-slate-950"
+                        : "border-white/10 bg-black/35 text-slate-300 hover:bg-white/10 hover:text-white",
+                    )}
+                  >
+                    {arch.label}
+                  </button>
+                );
+              })}
+            </div>
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-[11px] font-semibold text-amber-200">Body Type (Human or Non-Human)</span>
             </div>

@@ -1,4 +1,4 @@
-﻿import * as THREE from "three";
+import * as THREE from "three";
 import { bsVal, type PerformanceFrame } from "./livePerformance";
 import type { ActionPreset } from "./stageExtras";
 
@@ -22,6 +22,8 @@ export type ActorForm =
   | "duck"
   | "custom_png";
 
+export type FolkArchetype2D = "standard" | "rakshas" | "king" | "rani" | "villager";
+
 export interface SculptedActorPalette {
   skin: string;
   skinShadow: string;
@@ -38,6 +40,7 @@ export interface SculptedActorPalette {
   actorForm?: ActorForm;
   customObjectUrl?: string | null;
   modelHint?: "male" | "female" | "hero" | "robot";
+  folkArchetype?: FolkArchetype2D;
 }
 
 export interface SculptedActorHandle {

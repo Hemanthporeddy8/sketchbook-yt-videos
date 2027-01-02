@@ -33,9 +33,23 @@ export type ActionPreset =
   | "hero"
   | "sit";
 
-export type StageSetId = "studio" | "podcast" | "temple" | "street" | "park" | "farm";
+export type StageSetId = "studio" | "palace" | "coconut" | "farm" | "temple" | "park" | "street" | "podcast";
 
-export type PropKind = "tree" | "sofa" | "desk" | "lamp" | "crate" | "brazier" | "phone" | "rock";
+export type PropKind =
+  | "tree"
+  | "coconut"
+  | "carpet"
+  | "basket"
+  | "cutlery"
+  | "hut"
+  | "pot"
+  | "sofa"
+  | "desk"
+  | "lamp"
+  | "crate"
+  | "brazier"
+  | "phone"
+  | "rock";
 
 export type CastKind = "friend" | "warrior" | "dog" | "cat" | "horse" | "bird";
 
@@ -283,6 +297,110 @@ export function buildStageProp(
     play.rotation.z = -Math.PI / 2;
     root.add(play);
     root.rotation.y = item.slot === "left" ? 0.32 : item.slot === "right" ? -0.32 : 0;
+  } else if (item.kind === "coconut") {
+    const trunkMat = mat("#b47a38", 0.85, 0.03);
+    const frondMat = mat("#15803d", 0.72, 0.04);
+    const nutMat = mat("#fef3c7", 0.5, 0.05);
+    const trunkGeo = track(new THREE.CylinderGeometry(0.08, 0.14, 2.5, 8));
+    const frondGeo = track(new THREE.BoxGeometry(0.95, 0.04, 0.22));
+    const nutGeo = track(new THREE.SphereGeometry(0.11, 10, 8));
+    const tr = new THREE.Mesh(trunkGeo, trunkMat);
+    tr.position.y = 1.25;
+    tr.rotation.z = item.slot === "left" ? -0.06 : 0.06;
+    outline(tr, 0.04);
+    root.add(tr);
+    foliageGroup = new THREE.Group();
+    foliageGroup.position.set(item.slot === "left" ? 0.08 : -0.08, 2.48, 0);
+    for (let k = 0; k < 6; k++) {
+      const ang = (k * Math.PI * 2) / 6;
+      const fr = new THREE.Mesh(frondGeo, frondMat);
+      fr.rotation.y = ang;
+      fr.rotation.z = -0.32;
+      fr.position.set(Math.cos(ang) * 0.42, -0.04, -Math.sin(ang) * 0.42);
+      foliageGroup.add(fr);
+    }
+    for (const [nx, nz] of [[0.14, 0.1], [-0.12, 0.14], [0.02, -0.16]]) {
+      const nut = new THREE.Mesh(nutGeo, nutMat);
+      nut.position.set(nx, -0.14, nz);
+      foliageGroup.add(nut);
+    }
+    root.add(foliageGroup);
+  } else if (item.kind === "carpet") {
+    const goldMat = mat("#facc15", 0.78, 0.08);
+    const borderMat = mat("#b45309", 0.8, 0.05);
+    const matGeo = track(new THREE.BoxGeometry(2.1, 0.04, 1.3));
+    const trimGeo = track(new THREE.BoxGeometry(2.24, 0.025, 1.44));
+    const base = new THREE.Mesh(trimGeo, borderMat);
+    base.position.y = 0.015;
+    root.add(base);
+    const top = new THREE.Mesh(matGeo, goldMat);
+    top.position.y = 0.03;
+    root.add(top);
+    root.position.z = -0.25;
+  } else if (item.kind === "basket") {
+    const wickerMat = mat("#ca8a04", 0.82, 0.03);
+    const leafMat = mat("#16a34a", 0.75, 0.02);
+    const riceMat = mat("#fefce8", 0.9, 0.01);
+    const bowlGeo = track(new THREE.CylinderGeometry(0.36, 0.24, 0.22, 14));
+    const rimGeo = track(new THREE.TorusGeometry(0.36, 0.045, 8, 18));
+    const riceGeo = track(new THREE.SphereGeometry(0.31, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55));
+    const bowl = new THREE.Mesh(bowlGeo, wickerMat);
+    bowl.position.y = 0.12;
+    outline(bowl, 0.04);
+    root.add(bowl);
+    const rim = new THREE.Mesh(rimGeo, leafMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.23;
+    root.add(rim);
+    const rice = new THREE.Mesh(riceGeo, riceMat);
+    rice.position.y = 0.18;
+    root.add(rice);
+  } else if (item.kind === "cutlery") {
+    const steelMat = mat("#cbd5e1", 0.25, 0.85);
+    const handleGeo = track(new THREE.CylinderGeometry(0.03, 0.04, 0.95, 10));
+    const bladeGeo = track(new THREE.BoxGeometry(0.11, 0.48, 0.02));
+    const fork = new THREE.Group();
+    fork.position.set(-0.14, 0.52, 0);
+    fork.rotation.z = 0.18;
+    fork.add(new THREE.Mesh(handleGeo, steelMat));
+    const head = new THREE.Mesh(bladeGeo, steelMat);
+    head.position.y = 0.58;
+    fork.add(head);
+    root.add(fork);
+    const knife = new THREE.Group();
+    knife.position.set(0.14, 0.52, 0);
+    knife.rotation.z = -0.18;
+    knife.add(new THREE.Mesh(handleGeo, steelMat));
+    const blade = new THREE.Mesh(bladeGeo, steelMat);
+    blade.position.y = 0.62;
+    knife.add(blade);
+    root.add(knife);
+  } else if (item.kind === "hut") {
+    const wallMat = mat("#9a4a24", 0.9, 0.02);
+    const thatchMat = mat("#a16207", 0.92, 0.02);
+    const bodyGeo = track(new THREE.BoxGeometry(1.3, 0.95, 1.0));
+    const roofGeo = track(new THREE.ConeGeometry(1.05, 0.72, 4));
+    const body = new THREE.Mesh(bodyGeo, wallMat);
+    body.position.y = 0.475;
+    outline(body, 0.03);
+    root.add(body);
+    const roof = new THREE.Mesh(roofGeo, thatchMat);
+    roof.position.y = 1.28;
+    roof.rotation.y = Math.PI / 4;
+    outline(roof, 0.03);
+    root.add(roof);
+  } else if (item.kind === "pot") {
+    const clayMat = mat("#b45309", 0.82, 0.04);
+    const neckMat = mat("#78350f", 0.8, 0.04);
+    const bellyGeo = track(new THREE.SphereGeometry(0.28, 14, 12));
+    const neckGeo = track(new THREE.CylinderGeometry(0.13, 0.1, 0.16, 12));
+    const belly = new THREE.Mesh(bellyGeo, clayMat);
+    belly.position.y = 0.28;
+    outline(belly, 0.04);
+    root.add(belly);
+    const neck = new THREE.Mesh(neckGeo, neckMat);
+    neck.position.y = 0.56;
+    root.add(neck);
   } else {
     // Stylized boulder / rock
     const rockMat = mat("#5a5d66", 0.9, 0.04);
